@@ -1,4 +1,4 @@
-// Each file holds an 8 by 8 group of 256px tiles. Keep decoded memory bounded.
+// Each file holds an 8 by 8 group of tiles, plus two smaller planes for overviews.
 const cache = new Map(), pending = new Map(), queue = [];
 let busy = 0;
 function pump() {
@@ -29,7 +29,8 @@ async function readGrid(name,version) {
     throw Error('Score file unavailable');
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
   const grid = new Uint8Array(await new Response(stream).arrayBuffer());
-  if (grid.length !== 2048 * 2048) throw Error('Incomplete score grid');
+  if (grid.length !== 2048**2 && grid.length !== 2048**2+1024**2+512**2)
+    throw Error('Incomplete score grid');
   cache.set(name,grid);
   if (cache.size > 6) cache.delete(cache.keys().next().value);
   return grid;
@@ -49,32 +50,54 @@ function get(name) {
   return pending.get(name);
 }
 const stops = [[34,62,92],[52,112,133],[92,166,159],[195,215,161],[250,218,126],[246,156,85],[209,80,61]];
-const palette = new Uint8ClampedArray(1024);
-for (let v=1; v<=255; v++) {
-  const t=(v-1)*6/254, i=Math.min(5,Math.floor(t));
-  for (let c=0;c<3;c++) palette[4*v+c]=stops[i][c]*(1-t+i)+stops[i+1][c]*(t-i);
-  palette[4*v+3]=v===1 ? 128 : 215;
+function makePalette(detail){
+  const palette = new Uint8ClampedArray(1024);
+  for (let v=1; v<=255; v++) {
+    const t=(v-1)*6/254, i=Math.min(5,Math.floor(t));
+    for (let c=0;c<3;c++) palette[4*v+c]=stops[i][c]*(1-t+i)+stops[i+1][c]*(t-i);
+    palette[4*v+3]=detail ? (v===1 ? 128 : 215) : Math.min(215,156+v*.48);
+  }
+  return new Uint32Array(palette.buffer);
 }
+const streetColors=makePalette(true), areaColors=makePalette(false);
 const canceled=new Set(), active=new Set();
-onmessage=async ({data:{id,name,x,y,step,cancel,point}}) => {
+function sample(grid,x,y,z,step){
+  if(!grid)return 0;
+  if(z<=9){
+    // The overview planes were averaged separately before packing.
+    const offset=step===1?0:step===2?2048**2:2048**2+1024**2;
+    const v=grid[offset+(y/step)*(2048/step)+x/step];
+    if(!v)return 0;
+    // Give broad averages more contrast, tapering to the street palette.
+    const gain=Math.min(1,(9-z)/3);
+    return Math.round(v+gain*(v-1)*(255-v)/254);
+  }
+  if(step===1)return grid[y*2048+x];
+  let total=0,valid=false;
+  for(let j=0;j<step;j++)for(let i=0;i<step;i++){
+    const v=grid[(y+j)*2048+x+i];
+    if(v){total+=v-1;valid=true;}
+  }
+  return valid?1+Math.round(total/(step*step)):0;
+}
+
+onmessage=async ({data:{id,name,x,y,z,step,cancel,point}}) => {
   if (cancel) {if(active.has(id))canceled.add(id);return;}
   active.add(id);
   try {
     const grid=await get(name);
     if (canceled.delete(id)) return;
+    if(grid && (z<=9)!==(grid.length>2048**2))throw Error('Wrong score format');
     if (point) {
-      postMessage({id,value:grid?.[y*2048+x] || 0});
+      postMessage({id,value:sample(grid,x,y,z,step)});
       return;
     }
     const canvas=new OffscreenCanvas(256,256), ctx=canvas.getContext('2d');
     if (grid) {
       const image=ctx.createImageData(256,256);
-      const dest=new Uint32Array(image.data.buffer), colors=new Uint32Array(palette.buffer);
+      const dest=new Uint32Array(image.data.buffer), colors=z===12?streetColors:areaColors;
       for (let r=0;r<256;r++) for(let c=0;c<256;c++) {
-        const start=(y+r*step)*2048+x+c*step;
-        let v=grid[start];
-        if(step>1) for(let j=0;j<step;j++) for(let i=0;i<step;i++)
-          v=Math.max(v,grid[start+2048*j+i]);
+        const v=sample(grid,x+c*step,y+r*step,z,step);
         dest[r*256+c]=colors[v];
       }
       ctx.putImageData(image,0,0);

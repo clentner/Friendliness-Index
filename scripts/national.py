@@ -6,7 +6,7 @@ import osmium, shapefile, shapely
 from shapely.geometry import shape, mapping
 from pyproj import Geod
 from pilot.source import allowed_poi, walking, permitted
-from scripts.city_cores import publish_cores
+from scripts.overview import build_overviews
 
 OLD = Path(os.environ.get('FI_PREVIOUS','.'))
 DATA = Path('data')
@@ -220,7 +220,7 @@ def build(code):
 
 
 import shutil
-from collections import defaultdict
+
 
 def unpack(path):
     return np.frombuffer(gzip.decompress(path.read_bytes()),'u1').reshape(2048,2048)
@@ -242,7 +242,7 @@ def stage(code):
     manifest = SITE/'manifest.json'
     doc = json.loads(manifest.read_text()) if manifest.exists() else {'states':{},'packs':{}}
     index = doc['packs']
-    dirty = set()
+    added = False
     for path in (DATA/code).glob('*.gz'):
         arr = unpack(path)
         if not arr.any(): continue
@@ -250,20 +250,8 @@ def stage(code):
         key = f'9/{x}/{y}'
         if key in index: arr = np.maximum(arr,unpack(folder/index[key]))
         publish_pack(index,key,arr)
-        dirty.add((x,y))
-    if not dirty: raise ValueError('No coverage')
-    for z in (6,3,0):
-        parents = defaultdict(list)
-        for x,y in dirty: parents[x//8,y//8].append((x,y))
-        for (px,py),children in parents.items():
-            key = f'{z}/{px}/{py}'
-            grid = unpack(folder/index[key]).copy() if key in index else np.zeros((2048,2048),'u1')
-            for x,y in children:
-                child = unpack(folder/index[f'{z+3}/{x}/{y}'])
-                col,row = (x%8)*256,(y%8)*256
-                grid[row:row+256,col:col+256] = child.reshape(256,8,256,8).max((1,3))
-            publish_pack(index,key,grid)
-        dirty = set(parents)
+        added = True
+    if not added: raise ValueError('No coverage')
     name,geometry = STATES[code]
     doc['states'][code] = [name,geometry.bounds]
     shapes = shapely.union_all([STATES[c][1] for c in doc['states']])
@@ -276,7 +264,12 @@ def finish_site(doc):
     """Also usable on an existing national build without re-scoring states."""
     folder = SITE/'datasets'
     manifest = SITE/'manifest.json'
-    publish_cores(folder, doc)
+    index = {key: name for key, name in doc['packs'].items() if key.startswith('9/')}
+    build_overviews(index, lambda name: unpack(folder/name),
+                    lambda key, grid: publish_pack(index, key, grid))
+    doc['packs'] = index
+    doc['aggregation'] = 'area-v1'
+    doc.pop('cores', None)
     for path in Path('web/national').glob('*'): shutil.copy(path,SITE)
     shutil.copy('web/style.css',SITE)
     shutil.copy('deploy/_headers',SITE)
@@ -287,7 +280,7 @@ def finish_site(doc):
     for path in folder.glob('*.bin'):
         if path.name not in active: path.unlink()
     for path in folder.glob('cores-*.json'):
-        if path.name != doc['cores']: path.unlink()
+        path.unlink()
     sizes = [f.stat().st_size for f in SITE.rglob('*') if f.is_file()]
     print(len(sizes),'files',sum(sizes),'bytes',max(sizes),'largest')
     if len(sizes)>=18000 or max(sizes)>=22*1024**2:

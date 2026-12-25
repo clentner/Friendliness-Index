@@ -14,21 +14,20 @@ const assert=require('node:assert/strict');
     await page.waitForFunction(()=>window.qa);
     await page.waitForFunction(()=>qa.map.loaded());
     await page.screenshot({path:'build/overview.png'});
-    assert.equal(await page.textContent('#measure'),'City cores');
-    assert(await page.evaluate(()=>qa.map.getLayer('walk').minzoom===6));
-    const core=await page.evaluate(()=>{
-      const [best]=qa.map.queryRenderedFeatures({layers:['cores']})
-        .sort((a,b)=>b.properties.share-a.properties.share);
-      const {lon,lat,share}=best.properties;
-      const {x,y}=qa.map.project([lon,lat]);
-      return {x,y,share};
+    assert.equal(await page.evaluate(()=>qa.manifest.aggregation),'area-v1');
+    await page.evaluate(center=>qa.map.jumpTo({center,zoom:5.5}),[+lon,+lat]);
+    await page.waitForFunction(()=>qa.map.loaded());
+    const values=await page.evaluate(async ()=>{
+      const point=qa.map.getCenter();
+      return Promise.all([5,5.5,6].map(z=>qa.areaAccess(point,z)));
     });
-    await page.touchscreen.tap(core.x,core.y);
-    assert.equal(await page.textContent('.core-popup strong'),core.share+'% coverage');
-    await page.click('.core-popup button');
-    await page.waitForFunction(()=>!qa.map.isMoving() && qa.map.getZoom()>12 && qa.map.loaded());
-    assert.equal(await page.textContent('#measure'),'Walking score');
-    assert(await page.evaluate(()=>qa.score(...qa.map.getCenter().toArray()))>=5);
+    assert(values.every(v=>v!==null && v>=0 && v<=100));
+    assert(Math.abs(values[1]-(values[0]+values[2])/2)<=1);
+    await page.touchscreen.tap(180,380);
+    await page.waitForSelector('.maplibregl-popup-content:has-text("/100")');
+    await page.click('.maplibregl-popup-content div button');
+    await page.waitForFunction(()=>!qa.map.isMoving() && qa.map.getZoom()>8 && qa.map.loaded());
+    assert.equal(await page.textContent('#measure'),'Local access');
     await page.selectOption('#state',code);
     await page.waitForTimeout(500);
     await page.waitForFunction(()=>qa.map.loaded());
@@ -44,9 +43,8 @@ const assert=require('node:assert/strict');
     await page.touchscreen.tap(180,380);
     await page.waitForSelector('.maplibregl-popup-content:has-text("Walking score")');
     await page.uncheck('#overlay');
-    assert.equal(await page.evaluate(()=>qa.map.getLayoutProperty('walk','visibility')),'none');
-    assert.equal(await page.evaluate(()=>qa.map.getLayoutProperty('cores','visibility')),'none');
-    assert.equal(await page.evaluate(()=>qa.map.getLayoutProperty('coverage','visibility')),'none');
+    assert(await page.evaluate(()=>qa.map.getStyle().layers.filter(l=>l.id.startsWith('walk-'))
+      .every(l=>qa.map.getLayoutProperty(l.id,'visibility')==='none')));
     assert.equal(await page.locator('.map-error').count(),0);
     assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
     assert.deepEqual(errors,[]);

@@ -11,9 +11,7 @@ select{font:inherit;color:#224c40;border:0;background:#eff4ed;border-radius:6px;
 #key summary{cursor:pointer;font-weight:600}
 .ramp{display:inline-block;width:78px;height:9px;border-radius:5px;background:linear-gradient(90deg,#223e5c,#347085,#5ca69f,#c3d7a1,#fada7e,#f69c55,#d1503d);margin:0 6px}
 #key p{max-width:min(260px,70vw);line-height:1.5;margin-bottom:4px}
-.core-popup{width:190px;line-height:1.45}
-.core-popup strong{font-size:16px}
-.core-popup button{width:100%;margin-top:9px;padding:7px}
+.maplibregl-popup-content div button{display:block;width:100%;margin-top:8px;padding:7px}
 .map-error{bottom:100px;z-index:2}
 .maplibregl-popup-content{padding:14px 22px 14px 14px;border-radius:8px}
 </style></head>
@@ -21,11 +19,11 @@ select{font:inherit;color:#224c40;border:0;background:#eff4ed;border-radius:6px;
 <nav class="map-controls"><button id="home">Home</button>
 <select id="state" aria-label="Zoom to state"><option value="">All states</option></select>
 <label><input type="checkbox" checked id="overlay">Scores</label></nav>
-<details id="key"><summary><span id="measure">City cores</span> &nbsp; <span id="low">0%</span><span class="ramp"></span><span id="high">80%+</span></summary>
-<p id="core-key">Tap a dot to explore a walkable core. Color shows how much of a 2 km × 2 km square scores 5 or more. Zoom in for more dots, then individual blocks. Unmapped ground counts against the percentage.</p>
-<p id="street-key" hidden>Tap a street for its estimated walking score. Colors show the highest score in each pixel. Blank areas have no score.</p>
+<details id="key"><summary><span id="measure">Walking access</span> &nbsp; Low<span class="ramp"></span>High</summary>
+<p>At country scale, warm colors show strong walking access across a 2 km square. Zoom in and the area shrinks to neighborhoods, streets and individual blocks.</p>
+<p>Tap to compare colors on a 0–100 scale at the current zoom. At street level, tap for the walking score. Unmapped ground lowers area averages.</p>
 <p>Nearby shops, cafés, parks and other destinations count more when the walk is shorter. Routes stop at 800 m. Data can be incomplete, especially at state lines. Scores measure access to destinations, not traffic safety.</p>
 </details>
 <p role="status" id="status" class="sr-only"></p>
-<script src="vendor/maplibre-gl.js"></script><script type="module" src="map.js?v=3"></script></body></html>
+<script src="vendor/maplibre-gl.js"></script><script type="module" src="map.js?v=4"></script></body></html>
 

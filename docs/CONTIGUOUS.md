@@ -34,31 +34,40 @@ vertices. It performs one search per snapped destination, including multiple
 destinations at the same vertex. A synthetic regression checks disconnected
 sidewalks, a reachable footbridge and an excessive detour against the old scorer.
 
-## City cores and street scores
+## Continuous zoom
 
-At country scale each dot compares the same amount of ground. Tap it for
-the percentage of a roughly 2 km × 2 km square with walking scores of at
-least 5. **Explore blocks** opens that spot at map zoom 13. The street layer
-fades in from zoom 6 to 8, with the dots fading out from 7 to 8. At zoom 8
-the legend and taps switch to street scores. The street raster still shows
-the peak in each pixel and taps still use the full detail grid.
+Every level draws the same walking-access surface. Camera zoom 1 corresponds
+to 256 px tile zoom 2. Two neighboring resolutions blend as the camera moves.
+Tapping an overview reports an approximate 0–100 position on the color ramp
+for that zoom. Compare places at the same zoom. From camera zoom 11 onward,
+taps report the original 0–30+ walking score.
 
-`scripts/city_cores.py` reads the merged z12 samples across all pack boundaries.
-It centers a square on each sample scoring 5+ (byte 134 or above), correcting
-the pixel width for latitude. The threshold is a display choice, roughly five
-destinations at zero walking distance or more at longer distances. Each
-qualifying cell contributes equally, even at the 30+ ceiling. The denominator
-includes water, disconnected land and missing data. This can depress results
-near coasts, incomplete mapping and coverage edges. The dots describe local
-concentration. They make no claim about municipal averages, population served
-or connectivity between all qualifying cells.
+| Camera zoom | What contributes to the color |
+| --- | --- |
+| 1–5 | Strongest 2 km square average within the pixel, with a short visual falloff |
+| 6 | Strongest 1 km square average |
+| 7 | Strongest 500 m square average |
+| 8–10 | Mean of 8 × 8, 4 × 4 and 2 × 2 block samples respectively |
+| 11+ | Original block sample |
 
-The builder keeps the strongest center first, suppresses others within 4 km
-of each retained center, and omits shares below 1%. The compact JSON rows
-hold longitude, latitude, percent and first display zoom. Nearby dots appear
-as screen space opens up. The two widest zooms use the same set. Colors run
-from 0% to 80%+, with exact estimates rounded to one decimal in the popup.
-Zooming never changes a dot's share or combines it with a neighbor.
+`scripts/overview.py` averages the encoded log scores so a handful of extreme
+scores have limited influence. Missing ground contributes zero and entirely
+unsampled pixels stay transparent. Overlapping squares are centered on z9
+samples with positive access. Their widths account for latitude. Fractional
+edge cells contribute in proportion to their area. Neighboring packs supply
+a margin across edges and corners, including state lines.
+
+At country scale, keep the best area average so a compact core remains visible
+inside a large pixel. A short Gaussian falloff helps small cores remain legible.
+Each pixel keeps the largest contribution, so two towns cannot add together.
+The display value is approximate and can extend beyond a core. Water and
+incomplete mapping can depress area averages. The result describes local
+concentration without weighting by city boundaries or population.
+
+For contrast, the viewer maps normalized log intensity x to x + g·x·(1−x).
+The gain g is 1 at camera zooms 1–5, 2/3 at 6, 1/3 at 7 and zero from 8 on.
+This fixed curve preserves the ordering within each level and never depends
+on the cities currently visible.
 
 ### Checks against the 39 states plus DC snapshot through Wyoming
 
@@ -72,26 +81,30 @@ orange-to-red end of the palette (byte 213+, score about 16.57+).
 | Original z6 | 7/91 (7.69%) | 7/86 (8.14%) |
 | Original z9 | 54/5,712 (0.95%) | 13/5,580 (0.23%) |
 | Original z12 | 1,158/365,995 (0.316%) | 145/357,118 (0.041%) |
-| Strongest core, share scoring 5+ | 66.3% | 33.2% |
+| New metro peak, tile z6 (0–100) | 84 | 60 |
+| New neighborhood peak, tile z7 (0–100) | 86 | 70 |
+| New neighborhood peak, tile z8 (0–100) | 89 | 74 |
 
 In North Carolina east of 78.64° W, 17 of 59 original z2 pixel centers
-inside the state were yellow or warmer (byte 171+). The highest core share
-there was 5.4%. The overview now uses a muted coverage fill and separate
-markers. It makes no requests for the peak raster below map zoom 6.
+inside the state were yellow or warmer (byte 171+). The new surface had
+zero such pixels at tile zooms 2 through 7. At tile zoom 8, one of 217,734
+pixels reached yellow.
 
 To refresh an existing local `build/us` after the setup below, run
-`python -m scripts.national --refresh-viewer`. This rebuilds the dot file
+`python -m scripts.national --refresh-viewer`. This rebuilds the overviews
 from the manifest's merged score packs, updates the viewer and runs the
 site size checks locally. It skips scoring and deployment. Normal state
-staging refreshes the same file automatically.
+staging rebuilds the overviews automatically.
 
 ## Storage
 
 One byte per z12 pixel (roughly 25–35 m). Zero means no data. Values 1–255
 encode rounded log1p scores from 0 through 30, with saturation shown as 30+.
-Taps decode this same grid. A z9 file contains 2048 × 2048 pixels, gzip encoded.
-Each level above it stores maxima over 8 × 8 neighborhoods. A worker renders
-the intermediate zooms, retains six decoded grids and runs two fetches at once.
+Each z9 pack contains 2048 × 2048 detail pixels, gzip encoded. The worker
+averages its intermediate levels. Each z6, z3 or z0 pack contains three
+separately computed planes, 2048², 1024² and 512² bytes, in that order.
+The manifest marks this layout as `area-v1`. The worker retains six decoded
+packs and runs two fetches at once.
 Neighboring states share files. Source files, exact floats and graph caches
 stay off the site. Previous R2 objects are retained for rollback.
 
