@@ -1,6 +1,10 @@
 # Friendliness Index
 A way to visualize the friendliest places to walk.
 
+## Live walking map
+
+[Browse the map](https://maps.chrislentner.com/) or see the [state-by-state rollout and score format](docs/CONTIGUOUS.md).
+
 ## Fixed-score Boston pilot
 
 The opt-in [Boston pilot](docs/PILOT.md) adds a versioned metric, bounded regional
@@ -60,3 +64,4 @@ slow traffic, speedbumps, bike lanes; no penalties for parking lots. It aims to 
 ## Authorship
 Written using Claude Code. See `spec.txt` for the initial prompt and `spec_alterations.txt`
 for improvements discovered during implementation.
+
