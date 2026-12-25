@@ -11,7 +11,7 @@ if(manifest.aggregation!=='area-v1'){
   report('Map data needs updating. Please reload.');
   throw Error('Expected area-v1 score packs');
 }
-const worker=new Worker('tiles.js?v=5');
+const worker=new Worker('tiles.js?v=6');
 const requests=new Map();
 let sequence=0;
 worker.onmessage=({data})=>{

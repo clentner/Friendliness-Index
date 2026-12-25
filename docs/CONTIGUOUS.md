@@ -74,6 +74,17 @@ strong blocks of its own. The viewer uses the larger of this contribution
 and the adjusted area value. Coarser levels take the strongest such value
 inside each pixel, so separate towns cannot add together.
 
+At camera zooms 4–8 the map gives compact centers a slightly larger
+footprint. Each pass looks one pixel in all directions. A neighbor's
+influence rises from zero at yellow to full at orange. The receiving
+pixel's own strength limits the effect, rising from zero at 18/100 to
+full at 47/100 on the initial contrast scale. Each pass moves the pixel
+toward a value 2.5 points below the neighboring peak, only if warmer.
+Gaps and weak pixels block the effect. Camera zoom 4 gets one pass, 5
+gets two, and 6–8 get three. Each level starts from its own unmodified
+data so the extra width never accumulates in the country view. Treat
+colored area at these scales as a visual cue for nearby access.
+
 Nearest-neighbor sampling keeps edges sharp within each level. The viewer
 still blends adjacent levels across fractional zooms. Water and
 incomplete mapping can depress area averages. The result describes local
@@ -81,8 +92,11 @@ concentration without weighting by city boundaries or population.
 
 For contrast, the viewer maps normalized log intensity x to x + g·x·(1−x).
 The gain g is 1 at camera zooms 1–5, 2/3 at 6, 1/3 at 7 and zero from 8 on.
-This fixed curve preserves the ordering within each level and never depends
-on the cities currently visible.
+Within the yellow-to-red portion of the ramp the viewer applies the same
+curve a second time, using the position within that interval as x. The
+second gain is 0.9 at camera zooms 5–8, 0.45 at 4 and 9, and zero elsewhere.
+These curves preserve ordering and never depend on the visible cities.
+Overview taps include both the footprint adjustment and the contrast curves.
 
 ### Checks against the 39 states plus DC snapshot through Wyoming
 
@@ -96,9 +110,9 @@ orange-to-red end of the palette (byte 213+, score about 16.57+).
 | Original z6 | 7/91 (7.69%) | 7/86 (8.14%) |
 | Original z9 | 54/5,712 (0.95%) | 13/5,580 (0.23%) |
 | Original z12 | 1,158/365,995 (0.316%) | 145/357,118 (0.041%) |
-| New metro peak, tile z6 (0–100) | 92 | 64 |
-| New neighborhood peak, tile z7 (0–100) | 89 | 72 |
-| New neighborhood peak, tile z8 (0–100) | 89 | 74 |
+| New metro peak, tile z6 (0–100) | 97 | 64 |
+| New neighborhood peak, tile z7 (0–100) | 95 | 75 |
+| New neighborhood peak, tile z8 (0–100) | 96 | 79 |
 
 The same 10 km check around Austin (−97.74, 30.27) and Houston (−95.37,
 29.76) found 327 and 12 orange-to-red block samples respectively. The
@@ -107,9 +121,23 @@ comparison uses peak color intensity on the 0–100 ramp at each level.
 | Comparison | Austin | Houston |
 | --- | ---: | ---: |
 | Unadjusted 2 km peak, tile z6 | 70 | 58 |
-| Adjusted 2 km peak, tile z6 | 84 | 61 |
-| Adjusted 1 km peak, tile z7 | 86 | 66 |
-| Unchanged 500 m peak, tile z8 | 86 | 67 |
+| Adjusted 2 km peak, tile z6 | 92 | 61 |
+| Adjusted 1 km peak, tile z7 | 93 | 66 |
+| Adjusted 500 m peak, tile z8 | 93 | 67 |
+
+Peak intensity alone misses how visible a small center is. In offline
+Chrome at 440 × 346 CSS pixels and device scale 1, count pixels in the
+central 64 × 64 square whose red channel exceeds green by at least 40.
+Use the map with controls hidden, centered on Austin (−97.742, 30.268)
+or Houston (−95.37, 29.755). This measures apparent warmth on screen.
+Counts can vary with pixel alignment and fractional zoom.
+
+| Camera zoom | Austin before emphasis (928f918) | Austin now | Houston before and now |
+| --- | ---: | ---: | ---: |
+| 5.35 | 1 | 10 | 0 |
+| 6 | 4 | 23 | 0 |
+| 8 | 7 | 37 | 0 |
+| 9 | 36 | 47 | 1 |
 
 In North Carolina east of 78.64° W, 17 of 59 original z2 pixel centers
 inside the state were yellow or warmer (byte 171+). The new surface had

@@ -97,6 +97,47 @@ def regional(cores, peaks, x, y):
     return with_detail(cores[x, y], peaks, context[HALO:-HALO, HALO:-HALO])
 
 
+def emphasize_core(grid, z):
+    """Let a warm center show through nearby streets at intermediate scales."""
+    # Tile zoom is camera zoom + 1. Work in the viewer's contrast scale so
+    # the same shade of yellow starts the effect at every resolution.
+    steps = {5: 1, 6: 2, 7: 3, 8: 3, 9: 3}.get(z, 0)
+    if not steps:
+        return grid
+    codes = np.arange(256)
+    x = np.maximum(codes-1, 0)/254
+    ramp = x + min(1, (9-z)/3)*x*(1-x)
+    if ramp[grid.max()] <= 2/3:
+        return grid
+
+    out = grid.copy()
+    for _ in range(steps):
+        nearby = maximum_filter(out, size=3)
+        # Always test the receiving cell against its original value. A gap
+        # cannot carry color to the next street, even after multiple passes.
+        cells = (nearby > out) & (nearby >= np.searchsorted(ramp, 2/3))
+        cells &= grid >= np.searchsorted(ramp, .18)
+        local, peak, current = ramp[grid[cells]], ramp[nearby[cells]], ramp[out[cells]]
+        weight = np.clip((local-.18)/.29, 0, 1) * np.clip((peak-2/3)*6, 0, 1)
+        # Lose at least 2.5 points per step to retain contrast within a core.
+        value = current + weight*np.maximum(0, peak-.025-current)
+        out[cells] = np.rint(np.interp(value, ramp, codes))
+    return out
+
+
+def write_intermediate(levels, z, write):
+    """Use unmodified neighbors for the margin of each independent plane."""
+    for x, y in levels[0]:
+        planes = []
+        for offset, groups in enumerate(levels):
+            if z-offset < 5:
+                planes.append(groups[x, y])
+            else:
+                grid = emphasize_core(padded(groups, x, y), z-offset)
+                planes.append(grid[HALO:-HALO, HALO:-HALO])
+        write(f'{z-3}/{x}/{y}', pack(*planes))
+
+
 def overview_pack(grid):
     return pack(grid, pool(grid, 2), pool(grid, 4))
 
@@ -122,17 +163,26 @@ def build_overviews(index, read, write):
             insert(peaks, x, y, peak)
 
     cores, local, country = {}, {}, {}
+    streets, districts = {}, {}
     for (x, y), grid in means.items():
         z8, z7, z6 = neighborhoods(padded(means, x, y), y*len(grid))
         peak = peaks.pop((x, y))
-        write(f'6/{x}/{y}', pack(grid, with_detail(z8, peak), with_detail(z7, pool(peak, 2))))
+        streets[x, y] = with_detail(z8, peak)
+        districts[x, y] = with_detail(z7, pool(peak, 2))
         insert(cores, x, y, z6)
         insert(local, x, y, pool(peak, 4))
 
+    write_intermediate((means, streets, districts), 9, write)
+    del means, streets, districts
+
+    # Reduce before emphasizing. Even a very strong center cannot expand
+    # recursively as the user zooms out to the country.
+    regions, metros, states = {}, {}, {}
     for x, y in cores:
         grid = regional(cores, local[x, y], x, y)
-        write(f'3/{x}/{y}', overview_pack(grid))
+        regions[x, y], metros[x, y], states[x, y] = grid, pool(grid, 2), pool(grid, 4)
         insert(country, x, y, pool(grid, 8))
+    write_intermediate((regions, metros, states), 6, write)
 
     for (x, y), grid in country.items():
         write(f'0/{x}/{y}', overview_pack(grid))

@@ -62,6 +62,13 @@ function makePalette(alpha){
 const streetColors=makePalette(v=>v===1?128:215);
 // Let small, warm cores retain their color against the basemap.
 const metroColors=makePalette(v=>v===1?128:204+v*.25);
+// Stretch only the yellow-to-red range. Half strength at camera 4 and 9
+// eases the transition to the country and block views. Taps use it too.
+function warmContrast(v,z){
+  if(z<5 || z>10 || v<=171)return v;
+  const gain=(z===5 || z===10) ? .45 : .9;
+  return Math.round(v+gain*(v-171)*(255-v)/84);
+}
 const canceled=new Set(), active=new Set();
 function sample(grid,x,y,z,step){
   if(!grid)return 0;
@@ -72,7 +79,7 @@ function sample(grid,x,y,z,step){
     if(!v)return 0;
     // Give broad averages more contrast, tapering to the street palette.
     const gain=Math.min(1,(9-z)/3);
-    return Math.round(v+gain*(v-1)*(255-v)/254);
+    return warmContrast(Math.round(v+gain*(v-1)*(255-v)/254),z);
   }
   if(step===1)return grid[y*2048+x];
   let total=0,valid=false;
@@ -80,7 +87,7 @@ function sample(grid,x,y,z,step){
     const v=grid[(y+j)*2048+x+i];
     if(v){total+=v-1;valid=true;}
   }
-  return valid?1+Math.round(total/(step*step)):0;
+  return valid?warmContrast(1+Math.round(total/(step*step)),z):0;
 }
 
 onmessage=async ({data:{id,name,x,y,z,step,cancel,point}}) => {

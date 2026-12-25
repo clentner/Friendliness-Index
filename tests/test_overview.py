@@ -3,7 +3,8 @@ import unittest
 
 import numpy as np
 
-from scripts.overview import WORLD, area_mean, neighborhoods, pack, padded, regional, with_detail
+from scripts.overview import (WORLD, area_mean, emphasize_core, neighborhoods, pack, padded,
+                              regional, with_detail, write_intermediate)
 
 
 class Overview(unittest.TestCase):
@@ -84,3 +85,35 @@ class Overview(unittest.TestCase):
         self.assertEqual(view[11, 0], 0)
         self.assertEqual(view[13, 0], 1)
         self.assertEqual(np.count_nonzero(view > 1), 2)
+
+    def test_emphasis_fades_along_streets_without_crossing_gaps(self):
+        grid = np.zeros((16, 16), 'u1')
+        grid[8, :] = 128
+        grid[8, 8] = 245
+        grid[8, 7] = 10
+        for z, steps in [(4, 0), (5, 1), (6, 2), (7, 3), (8, 3), (9, 3), (10, 0)]:
+            result = emphasize_core(grid, z)
+            self.assertEqual(result.max(), grid.max())
+            self.assertEqual(np.count_nonzero(result != grid), steps)
+            self.assertTrue(np.all(np.diff(result[8, 8:10+steps].astype(int)) < 0))
+            np.testing.assert_array_equal(result[:, :9], grid[:, :9])
+
+    def test_no_emphasis_from_separate_cool_streets(self):
+        grid = np.random.default_rng(5).integers(0, 90, (32, 32), dtype='u1')
+        for z in range(5, 10):
+            np.testing.assert_array_equal(emphasize_core(grid, z), grid)
+
+    def test_emphasis_matches_across_pack_corners_and_does_not_feed_coarser_levels(self):
+        levels = []
+        expected = []
+        for z, n in [(6, 32), (5, 16), (4, 8)]:
+            grid = np.full((2*n, 2*n), 100, 'u1')
+            grid[n-1, n-1] = 240
+            levels.append({(x, y): grid[n*y:n*y+n, n*x:n*x+n]
+                           for x in range(2) for y in range(2)})
+            expected.append(emphasize_core(grid, z)[n:, n:])
+        result = {}
+        write_intermediate(levels, 6, result.__setitem__)
+        np.testing.assert_array_equal(result['3/1/1'], pack(*expected))
+        self.assertGreater(result['3/1/1'][0], 100)
+        self.assertTrue(np.all(result['3/1/1'][-64:] == 100))
