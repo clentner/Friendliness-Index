@@ -42,7 +42,7 @@ maplibregl.addProtocol('walk',async ({url},{signal})=>{
   return {data:new Uint8Array(buffer)};
 });
 async function score(lon,lat){
-  const x=(lon+180)/360*2**20;
+  const x=((lon+180)%360+360)%360/360*2**20;
   const y=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*2**19;
   const {value}=await request(12,x,y,true);
   return value ? Math.expm1((value-1)*Math.log(31)/254) : null;
@@ -50,10 +50,13 @@ async function score(lon,lat){
 const sources=offline?{}:{base:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19}};
 const layers=[{id:'background',type:'background',paint:{'background-color':'#e9efed'}}];
 if(!offline) layers.push({id:'base',type:'raster',source:'base',paint:{'raster-saturation':-.8,'raster-opacity':.82}});
+// Frame the Aleutians across 180 degrees and Hawaii's main islands.
+const views={AK:[-188,51,-129,71.5],HI:[-160.35,18.9,-154.7,22.35]};
+const home=manifest.home||manifest.bbox;
 const padding={top:75,left:20,bottom:90,right:48};
 const map=new maplibregl.Map({container:'map',style:{version:8,sources,layers},
-  bounds:manifest.bbox,fitBoundsOptions:{padding},maxZoom:18,minZoom:1,
-  renderWorldCopies:false,maxTileCacheSize:64});
+  bounds:home,fitBoundsOptions:{padding},maxZoom:18,minZoom:1,
+  renderWorldCopies:true,maxTileCacheSize:64});
 map.addControl(new maplibregl.NavigationControl({showCompass:false}));
 map.on('error',e=>{console.error(e.error);report('Some tiles could not load. Please reload.');});
 map.on('load',()=>{
@@ -66,7 +69,7 @@ map.on('load',()=>{
   const select=$('state');
   for(const [code,[name]] of Object.entries(manifest.states).sort((a,b)=>a[1][0].localeCompare(b[1][0])))
     select.add(new Option(name,code));
-  const fit=()=>map.fitBounds(manifest.states[select.value]?.[1]||manifest.bbox,{padding,duration:400});
+  const fit=()=>map.fitBounds(views[select.value]||manifest.states[select.value]?.[1]||home,{padding,duration:400});
   select.onchange=fit;
   $('home').onclick=()=>{select.value='';fit();};
   $('overlay').onchange=e=>map.setLayoutProperty('walk','visibility',e.target.checked?'visible':'none');

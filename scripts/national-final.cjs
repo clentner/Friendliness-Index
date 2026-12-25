@@ -13,6 +13,21 @@ const fixtures=require('../build/fixtures.json');
       assert(Math.abs(value-expected)<1e-6,state+' returned '+value+' expected '+expected);
       console.log(state,value);
     }
+    for (const code of ['AK','HI']) {
+      if (!fixtures[code]) continue;
+      await page.selectOption('#state',code);
+      await page.waitForFunction(()=>!qa.map.isMoving() && qa.map.loaded());
+      const [lon,lat,expected]=fixtures[code];
+      const [visible,wrapped]=await page.evaluate(async ([lon,lat])=>[
+        qa.map.getBounds().contains([lon,lat]),await qa.score(lon+360,lat)
+      ],[lon,lat]);
+      assert(visible,code+' state view missed its fixture');
+      assert(Math.abs(wrapped-expected)<1e-6);
+      await page.screenshot({path:'build/'+code+'.png'});
+    }
+    await page.click('#home');
+    await page.waitForFunction(()=>!qa.map.isMoving() && qa.map.loaded());
+    assert.equal(await page.locator('#state').inputValue(),'');
     assert.equal(await page.locator('.map-error').count(),0);
     await page.goto('https://maps.chrislentner.com/');
     await page.waitForLoadState('networkidle');
