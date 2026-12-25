@@ -106,10 +106,10 @@ Overview taps include both the footprint adjustment and the contrast curves.
 
 The palette uses the value **before display contrast** to distinguish
 exceptional areas that would otherwise look equally red. Above code 229
-at camera zooms 1–8, red transitions through magenta to violet at 255.
+at camera zooms 1–8, red transitions through crimson to hot pink at 255.
 The threshold rises to 242 at camera zoom 9 and 248 from 10 onward as
 the sampled area shrinks. The colors below each threshold and the numeric
-tap scale stay unchanged. Two violet shades may share a rounded tap value.
+tap scale stay unchanged. Two pink shades may share a rounded tap value.
 At block level the existing 30+ ceiling still applies.
 
 ### Checks against the 39 states plus DC snapshot through Wyoming
@@ -156,7 +156,7 @@ Counts can vary with pixel alignment and fractional zoom.
 For a dense center, sample the 86 × 86 pixels around (−73.975, 40.738)
 at camera zoom 8, about 20 km on each side. Reducing the extra width in
 already warm areas lowered the count at or above 95/100 before rounding
-from 1,103 (6d73f1e) to 441. Of those, 354 enter the magenta-to-violet
+from 1,103 (6d73f1e) to 441. Of those, 354 enter the red-to-pink
 range and 69 reach the ceiling. Across the full snapshot at camera zoom
 6, all 13 pixels at code 242 or higher were within 20 km of that center.
 

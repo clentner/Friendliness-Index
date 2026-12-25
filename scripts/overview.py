@@ -126,7 +126,7 @@ def emphasize_core(grid, z):
         local, peak, current = ramp[grid[cells]], ramp[nearby[cells]], ramp[out[cells]]
         weight = np.clip((local-.18)/.29, 0, 1) * warmth[nearby[cells]]
         weight *= np.minimum(1, (.30-density[cells])/.18)
-        # Only the underlying area can reach violet. Never spread that
+        # Only the underlying area can reach the hottest band. Never spread that
         # extra color, even from a fully saturated neighbor.
         target = np.minimum(peak-.025, ramp[RED_LIMIT])
         value = current + weight*np.maximum(0, target-current)

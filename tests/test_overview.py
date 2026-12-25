@@ -103,7 +103,7 @@ class Overview(unittest.TestCase):
         for z in range(5, 10):
             np.testing.assert_array_equal(emphasize_core(grid, z), grid)
 
-    def test_compact_center_grows_without_spreading_violet(self):
+    def test_compact_center_grows_without_spreading_the_hottest_band(self):
         grid = np.full((24, 24), 100, 'u1')
         grid[12, 11:13] = [234, 255]
         for z in range(5, 10):
