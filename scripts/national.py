@@ -6,7 +6,7 @@ import osmium, shapefile, shapely
 from shapely.geometry import shape, mapping
 from pyproj import Geod
 from pilot.source import walking, permitted
-from pilot.gardens import destination_kind, garden_sites, site_geometry
+from pilot.sites import destination_kind, resolve_sites, site_geometry
 
 OLD = Path(os.environ.get('FI_PREVIOUS','.'))
 DATA = Path('data')
@@ -39,7 +39,7 @@ def extract(code, source):
         if marker.read_text() != stamp:
             raise ValueError("Source or POI policy changed. Use a fresh state build directory.")
         return
-    gardens = {}
+    sites = {}
     for f in root.glob('*.edges'): f.unlink()
     edges, places = [], []
     def flush():
@@ -65,8 +65,8 @@ def extract(code, source):
         tags = dict(obj.tags)
         poi = destination_kind(tags, CONFIG) if permitted(tags) else None
         if obj.is_node():
-            if poi == "garden":
-                gardens[f"n{obj.id}"] = site_geometry([(obj.location.lon, obj.location.lat)])
+            if poi and poi != "other":
+                sites[f"n{obj.id}"] = (poi, tags.get("name", ""), site_geometry([(obj.location.lon, obj.location.lat)]))
             elif poi:
                 places.append((obj.location.lon,obj.location.lat))
             continue
@@ -74,8 +74,8 @@ def extract(code, source):
         if not road and not poi: continue
         pts = [(p.ref,p.lon,p.lat) for p in obj.nodes if p.location.valid()]
         if len(pts)!=len(obj.nodes) or not pts: continue
-        if poi == "garden":
-            gardens[f"w{obj.id}"] = site_geometry([p[1:] for p in pts])
+        if poi and poi != "other":
+            sites[f"w{obj.id}"] = (poi, tags.get("name", ""), site_geometry([p[1:] for p in pts]))
         elif poi:
             if pts[0]==pts[-1] and len(pts)>1: pts2=pts[:-1]
             else: pts2=pts
@@ -84,7 +84,7 @@ def extract(code, source):
             edges.extend(a+b for a,b in zip(pts,pts[1:]) if a[0]!=b[0])
             if len(edges)>150000: flush()
     flush()
-    places.extend(xy for _, xy in garden_sites(gardens))
+    places.extend(xy for _, xy in resolve_sites(sites, CONFIG))
     np.save(root/'pois',np.column_stack(project(*np.asarray(places).reshape(-1, 2).T)))
     print(code,len(places),'destinations',flush=True)
     marker.write_text(stamp)
