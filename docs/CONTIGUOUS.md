@@ -44,8 +44,8 @@ taps report the original 0–30+ walking score.
 
 | Camera zoom | What contributes to the color |
 | --- | --- |
-| 1–5 | Strongest 2 km square average within the pixel, with a short visual falloff |
-| 6 | Strongest 1 km square average |
+| 1–5 | Strongest 2 km square, with extra weight for its 500 m center |
+| 6 | Strongest 1 km square, with half the extra weight for its 500 m center |
 | 7 | Strongest 500 m square average |
 | 8–10 | Mean of 8 × 8, 4 × 4 and 2 × 2 block samples respectively |
 | 11+ | Original block sample |
@@ -57,8 +57,18 @@ samples with positive access. Their widths account for latitude. Fractional
 edge cells contribute in proportion to their area. Neighboring packs supply
 a margin across edges and corners, including state lines.
 
-At country scale, keep the best area average so a compact core remains visible
-inside a large pixel. A short Gaussian falloff helps small cores remain legible.
+Before selecting the strongest square, compare averages at the same center.
+Let c be the 500 m average and b the wider average, both normalized to 0–1.
+The weight w = b × clamp(3 × (c − 0.5), 0, 1) rises from the palette midpoint
+to the orange stop. Add w × max(0, c − b) to b for the 2 km view and half
+that amount for 1 km. This preserves a concentration of warm blocks while
+limiting the influence of isolated streets. A stronger neighborhood elsewhere
+in the pixel cannot supply the center of a different square.
+
+At country scale, keep the best adjusted area value so a compact core remains
+visible inside a large pixel. The short falloff has a flatter center and steep
+tails. Warm colors also get more opacity at camera zooms 1–6 to stay legible
+when adjacent textures blend.
 Each pixel keeps the largest contribution, so two towns cannot add together.
 The display value is approximate and can extend beyond a core. Water and
 incomplete mapping can depress area averages. The result describes local
@@ -81,9 +91,20 @@ orange-to-red end of the palette (byte 213+, score about 16.57+).
 | Original z6 | 7/91 (7.69%) | 7/86 (8.14%) |
 | Original z9 | 54/5,712 (0.95%) | 13/5,580 (0.23%) |
 | Original z12 | 1,158/365,995 (0.316%) | 145/357,118 (0.041%) |
-| New metro peak, tile z6 (0–100) | 84 | 60 |
-| New neighborhood peak, tile z7 (0–100) | 86 | 70 |
+| New metro peak, tile z6 (0–100) | 92 | 64 |
+| New neighborhood peak, tile z7 (0–100) | 89 | 72 |
 | New neighborhood peak, tile z8 (0–100) | 89 | 74 |
+
+The same 10 km check around Austin (−97.74, 30.27) and Houston (−95.37,
+29.76) found 327 and 12 orange-to-red block samples respectively. The
+comparison uses peak color intensity on the 0–100 ramp at each level.
+
+| Comparison | Austin | Houston |
+| --- | ---: | ---: |
+| Unadjusted 2 km peak, tile z6 | 70 | 58 |
+| Adjusted 2 km peak, tile z6 | 84 | 61 |
+| Adjusted 1 km peak, tile z7 | 86 | 66 |
+| Unchanged 500 m peak, tile z8 | 86 | 67 |
 
 In North Carolina east of 78.64° W, 17 of 59 original z2 pixel centers
 inside the state were yellow or warmer (byte 171+). The new surface had

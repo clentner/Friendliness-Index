@@ -35,6 +35,25 @@ class Overview(unittest.TestCase):
             *_, metro = neighborhoods(padded({(0, 0): grid}, 0, 0), y-32)
             self.assertEqual(metro.max(), 1 + round(254*(meters/2000)**2))
 
+    def test_warm_center_survives_among_equally_walkable_surroundings(self):
+        # The same total access in a compact center and a uniform district.
+        # Both fit inside one 2 km window. Only one has a hot 500 m core.
+        even = np.ones((64, 64), 'u1')
+        even[29:35, 29:35] = 111
+        hot = even.copy()
+        hot[29:35, 29:35] = 71
+        hot[30:33, 30:33] = 231
+        self.assertEqual(even.sum(), hot.sum())
+
+        def peaks(grid):
+            return [int(level.max()) for level in
+                    neighborhoods(padded({(0, 0): grid}, 0, 0), 50000)]
+
+        self.assertGreater(peaks(hot)[-1], peaks(even)[-1])
+        isolated = np.ones_like(hot)
+        isolated[30:33, 30:33] = 231
+        self.assertLess(peaks(isolated)[-1], peaks(even)[-1])
+
     def test_overlapping_windows_cross_pack_edges_and_corners(self):
         grid = np.random.default_rng(12).integers(0, 256, (128, 128), dtype='u1')
         pieces = {(x, y): grid[64*y:64*y+64, 64*x:64*x+64]

@@ -50,16 +50,19 @@ function get(name) {
   return pending.get(name);
 }
 const stops = [[34,62,92],[52,112,133],[92,166,159],[195,215,161],[250,218,126],[246,156,85],[209,80,61]];
-function makePalette(detail){
+function makePalette(alpha){
   const palette = new Uint8ClampedArray(1024);
   for (let v=1; v<=255; v++) {
     const t=(v-1)*6/254, i=Math.min(5,Math.floor(t));
     for (let c=0;c<3;c++) palette[4*v+c]=stops[i][c]*(1-t+i)+stops[i+1][c]*(t-i);
-    palette[4*v+3]=detail ? (v===1 ? 128 : 215) : Math.min(215,156+v*.48);
+    palette[4*v+3]=alpha(v);
   }
   return new Uint32Array(palette.buffer);
 }
-const streetColors=makePalette(true), areaColors=makePalette(false);
+const streetColors=makePalette(v=>v===1?128:215);
+const areaColors=makePalette(v=>Math.min(215,156+v*.48));
+// Let small, warm cores retain their color against the basemap.
+const metroColors=makePalette(v=>156+v*.48);
 const canceled=new Set(), active=new Set();
 function sample(grid,x,y,z,step){
   if(!grid)return 0;
@@ -95,7 +98,8 @@ onmessage=async ({data:{id,name,x,y,z,step,cancel,point}}) => {
     const canvas=new OffscreenCanvas(256,256), ctx=canvas.getContext('2d');
     if (grid) {
       const image=ctx.createImageData(256,256);
-      const dest=new Uint32Array(image.data.buffer), colors=z===12?streetColors:areaColors;
+      const dest=new Uint32Array(image.data.buffer);
+      const colors=z===12?streetColors:z<=7?metroColors:areaColors;
       for (let r=0;r<256;r++) for(let c=0;c<256;c++) {
         const v=sample(grid,x+c*step,y+r*step,z,step);
         dest[r*256+c]=colors[v];

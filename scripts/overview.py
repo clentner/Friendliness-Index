@@ -59,16 +59,30 @@ def neighborhoods(grid, origin_y):
         return map_coordinates(integral, (row+HALO+.5+dy, col+HALO+.5+dx),
                                order=1, output='f8')
 
-    for step, width in [(2, 500), (4, 1000), (8, 2000)]:
+    def average(width):
         r = width / (2*meters)
         total = corner(r, r) - corner(-r, r) - corner(r, -r) + corner(-r, -r)
+        return total / (4*r*r*254)
+
+    def reduce_window(mean, step):
         values = np.minimum(center, 1)
-        values[row, col] = 1 + np.rint(total / (4*r*r))
-        yield pool(values, step)
+        values[row, col] = 1 + np.rint(254*mean)
+        return pool(values, step)
+
+    # Compare co-centered windows before pooling. Ramp from the palette's
+    # midpoint to orange, and limit the lift by the wider area's own mean.
+    local = average(500)
+    yield reduce_window(local, 2)
+    warmth = np.clip(3*(local-.5), 0, 1)
+    for step, width, strength in [(4, 1000, .5), (8, 2000, 1)]:
+        mean = average(width)
+        weight = mean * warmth * strength
+        mean += weight * np.maximum(0, local-mean)
+        yield reduce_window(mean, step)
 
 
 def regional(grid, step, sigma):
-    """Keep the strongest 2 km average legible when it fits inside a pixel."""
+    """Keep the strongest 2 km core legible when it fits inside a pixel."""
     values = pool(grid, step)
     # A small feather in display pixels. Take the strongest contribution, so
     # neighboring towns cannot brighten one another or spread into blank cells.
@@ -77,7 +91,9 @@ def regional(grid, step, sigma):
         a = np.moveaxis(signal, axis, 0)
         source = a.copy()
         for offset in range(1, 5):
-            weight = float(np.exp(-.5*(offset/sigma)**2))
+            # A flatter center survives texture filtering at fractional zoom.
+            # The steeper tails limit how far the color extends.
+            weight = float(np.exp(-.5*(offset/sigma)**3))
             np.maximum(a[offset:], source[:-offset]*weight, out=a[offset:])
             np.maximum(a[:-offset], source[offset:]*weight, out=a[:-offset])
     return np.where(values, 1+np.rint(signal), 0).astype('u1')
@@ -109,11 +125,11 @@ def build_overviews(index, read, write):
     for x, y in cores:
         grid = padded(cores, x, y)
         levels = []
-        for step, sigma in [(1, .8), (2, 1.3), (4, 1.65)]:
+        for step, sigma in [(1, 1.5), (2, 1.65), (4, 1.75)]:
             trim = HALO // step
             levels.append(regional(grid, step, sigma)[trim:-trim, trim:-trim])
         write(f'3/{x}/{y}', pack(*levels))
         insert(country, x, y, pool(cores[x, y], 8))
 
     for (x, y), grid in country.items():
-        write(f'0/{x}/{y}', pack(*(regional(grid, step, 1.65) for step in (1, 2, 4))))
+        write(f'0/{x}/{y}', pack(*(regional(grid, step, 1.75) for step in (1, 2, 4))))
