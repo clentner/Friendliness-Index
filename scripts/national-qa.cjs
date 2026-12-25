@@ -6,6 +6,8 @@ const assert=require('node:assert/strict');
   try {
     const page=await browser.newPage({viewport:{width:360,height:760},isMobile:true,hasTouch:true});
     const errors=[];
+    page.on('requestfailed',r=>console.log(r.url(),r.failure()));
+    page.on('response',r=>{if(r.status()>=400)console.log(r.url(),r.status())});
     page.on('pageerror',e=>{console.error(e);errors.push(e.message)});
     page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('favicon'))console.error(m.text())});
     await page.goto(origin+'/?offline=1');
@@ -33,3 +35,4 @@ const assert=require('node:assert/strict');
     assert.deepEqual(errors,[]);
   } finally {await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
+

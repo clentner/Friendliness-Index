@@ -13,8 +13,20 @@ function pump() {
   }
 }
 async function load(name) {
-  const response = await fetch('datasets/' + name);
-  if (!response.ok) throw Error('Score file unavailable');
+  for (let attempt=0; ; attempt++) {
+    try {
+      const version=attempt ? Date.now() : 2;
+      return await readGrid(name,version);
+    } catch (error) {
+      if (attempt>=3) throw error;
+      await new Promise(resolve=>setTimeout(resolve,500*3**attempt));
+    }
+  }
+}
+async function readGrid(name,version) {
+  const response = await fetch('datasets/' + name + '?v=' + version);
+  if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
+    throw Error('Score file unavailable');
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
   const grid = new Uint8Array(await new Response(stream).arrayBuffer());
   if (grid.length !== 2048 * 2048) throw Error('Incomplete score grid');
@@ -43,9 +55,10 @@ for (let v=1; v<=255; v++) {
   for (let c=0;c<3;c++) palette[4*v+c]=stops[i][c]*(1-t+i)+stops[i+1][c]*(t-i);
   palette[4*v+3]=v===1 ? 128 : 215;
 }
-const canceled=new Set();
+const canceled=new Set(), active=new Set();
 onmessage=async ({data:{id,name,x,y,step,cancel,point}}) => {
-  if (cancel) {canceled.add(id);return;}
+  if (cancel) {if(active.has(id))canceled.add(id);return;}
+  active.add(id);
   try {
     const grid=await get(name);
     if (canceled.delete(id)) return;
@@ -69,4 +82,5 @@ onmessage=async ({data:{id,name,x,y,step,cancel,point}}) => {
     const buffer=await (await canvas.convertToBlob()).arrayBuffer();
     if(!canceled.delete(id)) postMessage({id,buffer},[buffer]);
   } catch(e) {postMessage({id,error:e.message});}
+  finally {active.delete(id);canceled.delete(id);}
 };

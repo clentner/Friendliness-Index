@@ -337,7 +337,7 @@ def rollout():
         def remote():
             return json.loads(subprocess.check_output(['curl.exe','-fsSL','--retry','3',live+'/manifest.json?v='+str(time.time_ns())]))
         prior = remote()
-        if not (prior.get('dataset')=='ead61093d03122c6' and not released) and set(prior.get('states',{}))!=set(['MA','NY',*released]):
+        if prior != json.loads((SITE/'manifest.json').read_text()) and not (prior.get('dataset')=='ead61093d03122c6' and not released) and set(prior.get('states',{}))!=set(['MA','NY',*released]):
             raise RuntimeError('Production changed, review before deploying')
         subprocess.run([os.environ['FI_WRANGLER'],'pages','deploy',str(SITE),
                         '--project-name','friendliness-index','--branch','main',
@@ -346,7 +346,13 @@ def rollout():
             time.sleep(5)
             if remote()==json.loads((SITE/'manifest.json').read_text()): break
         else: raise RuntimeError('Production manifest did not converge')
-        verify(live,code)
+        for attempt in range(3):
+            try:
+                verify(live,code)
+                break
+            except (subprocess.CalledProcessError,subprocess.TimeoutExpired):
+                if attempt==2: raise
+                time.sleep(15)
         files = [p for p in SITE.rglob('*') if p.is_file()]
         record = dict(code=code,verified=time.time(),files=len(files),bytes=sum(p.stat().st_size for p in files),
                       largest=max(p.stat().st_size for p in files))

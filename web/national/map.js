@@ -7,7 +7,7 @@ const offline=new URLSearchParams(location.search).has('offline');
 const manifest=await fetch('manifest.json',{cache:'no-store'}).then(r=>r.json()).catch(e=>{
   report('Map unavailable. Please reload.');throw e;
 });
-const worker=new Worker('tiles.js');
+const worker=new Worker('tiles.js?v=2');
 const requests=new Map();
 let sequence=0;
 worker.onmessage=({data})=>{
