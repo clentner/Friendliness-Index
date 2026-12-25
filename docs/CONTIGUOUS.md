@@ -85,6 +85,12 @@ gets two, and 6–8 get three. Each level starts from its own unmodified
 data so the extra width never accumulates in the country view. Treat
 colored area at these scales as a visual cue for nearby access.
 
+Dense centers already stand out. To keep their gaps visible, average
+the original yellow-to-orange weights over a 9 × 9 pixel square. The
+extra width stays at full strength through 12% mean warmth, tapers
+linearly to zero at 30%, and stays off above that. The extra width can
+raise a pixel only as far as code 229. It preserves higher values in place.
+
 Nearest-neighbor sampling keeps edges sharp within each level. The viewer
 still blends adjacent levels across fractional zooms. Water and
 incomplete mapping can depress area averages. The result describes local
@@ -97,6 +103,14 @@ curve a second time, using the position within that interval as x. The
 second gain is 0.9 at camera zooms 5–8, 0.45 at 4 and 9, and zero elsewhere.
 These curves preserve ordering and never depend on the visible cities.
 Overview taps include both the footprint adjustment and the contrast curves.
+
+The palette uses the value **before display contrast** to distinguish
+exceptional areas that would otherwise look equally red. Above code 229
+at camera zooms 1–8, red transitions through magenta to violet at 255.
+The threshold rises to 242 at camera zoom 9 and 248 from 10 onward as
+the sampled area shrinks. The colors below each threshold and the numeric
+tap scale stay unchanged. Two violet shades may share a rounded tap value.
+At block level the existing 30+ ceiling still applies.
 
 ### Checks against the 39 states plus DC snapshot through Wyoming
 
@@ -138,6 +152,13 @@ Counts can vary with pixel alignment and fractional zoom.
 | 6 | 4 | 23 | 0 |
 | 8 | 7 | 37 | 0 |
 | 9 | 36 | 47 | 1 |
+
+For a dense center, sample the 86 × 86 pixels around (−73.975, 40.738)
+at camera zoom 8, about 20 km on each side. Reducing the extra width in
+already warm areas lowered the count at or above 95/100 before rounding
+from 1,103 (6d73f1e) to 441. Of those, 354 enter the magenta-to-violet
+range and 69 reach the ceiling. Across the full snapshot at camera zoom
+6, all 13 pixels at code 242 or higher were within 20 km of that center.
 
 In North Carolina east of 78.64° W, 17 of 59 original z2 pixel centers
 inside the state were yellow or warmer (byte 171+). The new surface had

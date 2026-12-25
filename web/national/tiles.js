@@ -50,36 +50,43 @@ function get(name) {
   return pending.get(name);
 }
 const stops = [[34,62,92],[52,112,133],[92,166,159],[195,215,161],[250,218,126],[246,156,85],[209,80,61]];
-function makePalette(alpha){
-  const palette = new Uint8ClampedArray(1024);
-  for (let v=1; v<=255; v++) {
+function intensity(v,z){
+  if(!v || z>=11)return v;
+  // Give broad averages more contrast. Stretch yellow to red at middle zooms.
+  const gain=Math.min(1,(9-z)/3);
+  if(gain>0)v=Math.round(v+gain*(v-1)*(255-v)/254);
+  if(z<5 || z>10 || v<=171)return v;
+  const warm=(z===5 || z===10) ? .45 : .9;
+  return Math.round(v+warm*(v-171)*(255-v)/84);
+}
+function makePalette(z){
+  const palette=new Uint8ClampedArray(1024);
+  // Use the stored value here. Contrast can push very different scores
+  // to the same red. Narrow the violet band as we approach single blocks.
+  const redLimit=z<=9 ? 229 : z===10 ? 242 : 248;
+  for(let raw=1;raw<=255;raw++){
+    const v=intensity(raw,z);
     const t=(v-1)*6/254, i=Math.min(5,Math.floor(t));
-    for (let c=0;c<3;c++) palette[4*v+c]=stops[i][c]*(1-t+i)+stops[i+1][c]*(t-i);
-    palette[4*v+3]=alpha(v);
+    for(let c=0;c<3;c++)palette[4*raw+c]=stops[i][c]*(1-t+i)+stops[i+1][c]*(t-i);
+    if(raw>redLimit){
+      const p=(raw-redLimit)/(255-redLimit);
+      // From the existing red through magenta to violet.
+      palette[4*raw]=palette[4*raw]-110*p*p;
+      palette[4*raw+1]=palette[4*raw+1]-46*p;
+      palette[4*raw+2]=palette[4*raw+2]+145*p;
+    }
+    palette[4*raw+3]=v===1 ? 128 : z<=7 ? 204+v*.25 : 215;
   }
   return new Uint32Array(palette.buffer);
 }
-const streetColors=makePalette(v=>v===1?128:215);
-// Let small, warm cores retain their color against the basemap.
-const metroColors=makePalette(v=>v===1?128:204+v*.25);
-// Stretch only the yellow-to-red range. Half strength at camera 4 and 9
-// eases the transition to the country and block views. Taps use it too.
-function warmContrast(v,z){
-  if(z<5 || z>10 || v<=171)return v;
-  const gain=(z===5 || z===10) ? .45 : .9;
-  return Math.round(v+gain*(v-171)*(255-v)/84);
-}
+const palettes=Array.from({length:13},(_,z)=>makePalette(z));
 const canceled=new Set(), active=new Set();
 function sample(grid,x,y,z,step){
   if(!grid)return 0;
   if(z<=9){
     // The overview planes were averaged separately before packing.
     const offset=step===1?0:step===2?2048**2:2048**2+1024**2;
-    const v=grid[offset+(y/step)*(2048/step)+x/step];
-    if(!v)return 0;
-    // Give broad averages more contrast, tapering to the street palette.
-    const gain=Math.min(1,(9-z)/3);
-    return warmContrast(Math.round(v+gain*(v-1)*(255-v)/254),z);
+    return grid[offset+(y/step)*(2048/step)+x/step];
   }
   if(step===1)return grid[y*2048+x];
   let total=0,valid=false;
@@ -87,7 +94,7 @@ function sample(grid,x,y,z,step){
     const v=grid[(y+j)*2048+x+i];
     if(v){total+=v-1;valid=true;}
   }
-  return valid?warmContrast(1+Math.round(total/(step*step)),z):0;
+  return valid?1+Math.round(total/(step*step)):0;
 }
 
 onmessage=async ({data:{id,name,x,y,z,step,cancel,point}}) => {
@@ -98,14 +105,14 @@ onmessage=async ({data:{id,name,x,y,z,step,cancel,point}}) => {
     if (canceled.delete(id)) return;
     if(grid && (z<=9)!==(grid.length>2048**2))throw Error('Wrong score format');
     if (point) {
-      postMessage({id,value:sample(grid,x,y,z,step)});
+      postMessage({id,value:intensity(sample(grid,x,y,z,step),z)});
       return;
     }
     const canvas=new OffscreenCanvas(256,256), ctx=canvas.getContext('2d');
     if (grid) {
       const image=ctx.createImageData(256,256);
       const dest=new Uint32Array(image.data.buffer);
-      const colors=z<=7?metroColors:streetColors;
+      const colors=palettes[z];
       for (let r=0;r<256;r++) for(let c=0;c<256;c++) {
         const v=sample(grid,x+c*step,y+r*step,z,step);
         dest[r*256+c]=colors[v];

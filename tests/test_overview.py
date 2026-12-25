@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from scripts.overview import (WORLD, area_mean, emphasize_core, neighborhoods, pack, padded,
+from scripts.overview import (RED_LIMIT, WORLD, area_mean, emphasize_core, neighborhoods, pack, padded,
                               regional, with_detail, write_intermediate)
 
 
@@ -103,12 +103,34 @@ class Overview(unittest.TestCase):
         for z in range(5, 10):
             np.testing.assert_array_equal(emphasize_core(grid, z), grid)
 
+    def test_compact_center_grows_without_spreading_violet(self):
+        grid = np.full((24, 24), 100, 'u1')
+        grid[12, 11:13] = [234, 255]
+        for z in range(5, 10):
+            out = emphasize_core(grid, z)
+            self.assertGreater(out[12, 13], grid[12, 13])
+            np.testing.assert_array_equal(out > RED_LIMIT, grid > RED_LIMIT)
+            np.testing.assert_array_equal(out[grid > RED_LIMIT], [234, 255])
+
+    def test_emphasis_tapers_as_warm_streets_fill_the_view(self):
+        results = []
+        for radius in (0, 2, 3):
+            grid = np.full((24, 24), 128, 'u1')
+            grid[12-radius:13+radius, 12-radius:13+radius] = 225
+            grid[12, 13] = 128
+            results.append(emphasize_core(grid, 9)[12, 13])
+        self.assertGreater(results[0], results[1])
+        self.assertGreater(results[1], results[2])
+        self.assertEqual(results[2], 128)
+
     def test_emphasis_matches_across_pack_corners_and_does_not_feed_coarser_levels(self):
         levels = []
         expected = []
         for z, n in [(6, 32), (5, 16), (4, 8)]:
             grid = np.full((2*n, 2*n), 100, 'u1')
             grid[n-1, n-1] = 240
+            # The upper-left pack also supplies part of the density window.
+            grid[n-4:n-1, n-4:n] = 225
             levels.append({(x, y): grid[n*y:n*y+n, n*x:n*x+n]
                            for x in range(2) for y in range(2)})
             expected.append(emphasize_core(grid, z)[n:, n:])

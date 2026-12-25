@@ -2,10 +2,11 @@
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
-from scipy.ndimage import map_coordinates, maximum_filter
+from scipy.ndimage import map_coordinates, maximum_filter, uniform_filter
 
 WORLD = 256 * 2**9  # z9 samples
 HALO = 8  # Covers the 1 km radius throughout the contiguous US.
+RED_LIMIT = 229  # Last ordinary overview code. See web/national/tiles.js.
 
 
 def area_mean(grid, step):
@@ -110,17 +111,25 @@ def emphasize_core(grid, z):
     if ramp[grid.max()] <= 2/3:
         return grid
 
+    # Compact centers need help standing out. Where much of the surrounding
+    # 9 x 9 area is warm already, preserve gaps between streets and districts.
+    # Measure this once, before growing anything, including across pack edges.
+    warmth = np.clip((ramp-2/3)*6, 0, 1).astype('f')
+    density = uniform_filter(warmth[grid], size=9, mode='constant')
     out = grid.copy()
     for _ in range(steps):
         nearby = maximum_filter(out, size=3)
         # Always test the receiving cell against its original value. A gap
         # cannot carry color to the next street, even after multiple passes.
         cells = (nearby > out) & (nearby >= np.searchsorted(ramp, 2/3))
-        cells &= grid >= np.searchsorted(ramp, .18)
+        cells &= (grid >= np.searchsorted(ramp, .18)) & (density < .30)
         local, peak, current = ramp[grid[cells]], ramp[nearby[cells]], ramp[out[cells]]
-        weight = np.clip((local-.18)/.29, 0, 1) * np.clip((peak-2/3)*6, 0, 1)
-        # Lose at least 2.5 points per step to retain contrast within a core.
-        value = current + weight*np.maximum(0, peak-.025-current)
+        weight = np.clip((local-.18)/.29, 0, 1) * warmth[nearby[cells]]
+        weight *= np.minimum(1, (.30-density[cells])/.18)
+        # Only the underlying area can reach violet. Never spread that
+        # extra color, even from a fully saturated neighbor.
+        target = np.minimum(peak-.025, ramp[RED_LIMIT])
+        value = current + weight*np.maximum(0, target-current)
         out[cells] = np.rint(np.interp(value, ramp, codes))
     return out
 
