@@ -34,6 +34,31 @@ vertices. It performs one search per snapped destination, including multiple
 destinations at the same vertex. A synthetic regression checks disconnected
 sidewalks, a reachable footbridge and an excessive detour against the old scorer.
 
+### Garden sites
+
+The garden policy in poi_config.json admits named gardens and named allotment
+sites. Unnamed botanical gardens, arboreta and community gardens also qualify.
+Private or inaccessible gardens, individual allotment plots and excluded
+garden types such as residential gardens and landscaping are skipped.
+Independent destinations such as cafes remain eligible inside a site.
+
+Before snapping, the importer keeps one representative point per outer garden
+site. A qualifying boundary absorbs fully covered garden sections and points.
+Adjacent or partially overlapping gardens remain separate. There is no size
+cutoff or entrance inference. An absent parent boundary can leave multiple
+sections. The national node/way importer still omits relation-only sites.
+The MA/NY regional importer also assembles garden relation boundaries from
+direct member ways. The Overpass pilot only has centers for relations.
+
+For example, OSM way 29078392 in Boston absorbs community garden sections
+814025980 through 814025984. The resulting site still needs a walk graph
+connection within the normal snap radius.
+
+This policy requires a fresh build. Reindex and rescore MA and NY before
+using their grids. Use fresh state output directories, site packs and release
+history. Old packs merge by maximum, so overlaying a corrected grid would
+preserve inflated scores. Keep the previous deployment separate during QA.
+
 ## Storage
 
 One byte per z12 pixel (roughly 25–35 m). Zero means no data. Values 1–255

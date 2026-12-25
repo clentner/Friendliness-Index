@@ -9,6 +9,7 @@ import numpy as np
 from pyproj import Transformer
 from shapely.geometry import LineString
 from shapely.ops import polygonize, unary_union
+from pilot.gardens import destination_kind, garden_sites, site_geometry
 from pilot.metric import HALO, SPACING, make_graph
 
 TO_METERS = Transformer.from_crs(4326, 32619, always_xy=True)
@@ -119,9 +120,7 @@ def walking(tags):
 
 
 def allowed_poi(tags, config):
-    return (any(tag in tags and ("*" in values or tags[tag] in values)
-                for tag, values in config["allow"].items()) and
-            not any(tags.get(tag) in values for tag, values in config["deny"].items()))
+    return destination_kind(tags, config) is not None
 
 
 def representative(element):
@@ -163,6 +162,7 @@ def load(path, bbox, config_path="poi_config.json"):
         raise ValueError("Partial OSM response rejected")
     config = json.loads(Path(config_path).read_text(encoding="utf-8"))
     validate_categories(provenance,config)
+    gardens = {}
     nodes, ways, pois, seen = {}, [], [], set()
     blocked = {e["id"] for e in data["elements"] if e["type"] == "node" and not permitted(e.get("tags",{}))}
     missing = 0
@@ -183,10 +183,21 @@ def load(path, bbox, config_path="poi_config.json"):
             for a,b in zip(refs,refs[1:]):
                 if a not in blocked and b not in blocked:
                     ways.append([a,b])
-        if allowed_poi(tags,config) and permitted(tags):
+        kind = destination_kind(tags, config)
+        if kind and permitted(tags):
+            if kind == "garden":
+                if element["type"] == "way":
+                    coords = [(p["lon"], p["lat"]) for p in element.get("geometry", []) if p]
+                else:
+                    p = element.get("center", element)
+                    coords = [(p["lon"], p["lat"])] if "lon" in p else []
+                if coords:
+                    gardens[identity] = site_geometry(coords)
+                continue
             point = representative(element)
             if point is not None:
                 pois.append(point)
+    pois.extend(TO_METERS.transform(*xy) for _, xy in garden_sites(gardens))
     if missing:
         raise ValueError(f"{missing} walking ways lack complete geometry")
     graph = make_graph(nodes,ways)

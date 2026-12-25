@@ -1,6 +1,11 @@
 {
   "description": "POI filter configuration for friendliness index",
+  "garden_sites": {
+    "standalone": ["botanical", "community", "arboretum"],
+    "exclude": ["residential", "private", "landscaping", "flowerbed", "street_side", "adopt-a-plot"]
+  },
   "allow": {
+    "landuse": ["allotments"],
     "shop": ["*"],
     "amenity": [
       "restaurant", "cafe", "bar", "pub", "fast_food", "food_court",
