@@ -65,12 +65,17 @@ that amount for 1 km. This preserves a concentration of warm blocks while
 limiting the influence of isolated streets. A stronger neighborhood elsewhere
 in the pixel cannot supply the center of a different square.
 
-At country scale, keep the best adjusted area value so a compact core remains
-visible inside a large pixel. The short falloff has a flatter center and steep
-tails. Warm colors also get more opacity at camera zooms 1–6 to stay legible
-when adjacent textures blend.
-Each pixel keeps the largest contribution, so two towns cannot add together.
-The display value is approximate and can extend beyond a core. Water and
+At camera zooms 1–7, a second signal preserves the local street pattern.
+The strongest block in a pixel contributes one third of its log intensity.
+On its own this reaches at most 56/100 after display contrast. At tile z6
+the strongest 2 km core in the surrounding 3 × 3 cells can raise that
+fraction. A neighboring core only brings out detail where the pixel has
+strong blocks of its own. The viewer uses the larger of this contribution
+and the adjusted area value. Coarser levels take the strongest such value
+inside each pixel, so separate towns cannot add together.
+
+Nearest-neighbor sampling keeps edges sharp within each level. The viewer
+still blends adjacent levels across fractional zooms. Water and
 incomplete mapping can depress area averages. The result describes local
 concentration without weighting by city boundaries or population.
 

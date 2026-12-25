@@ -11,7 +11,7 @@ if(manifest.aggregation!=='area-v1'){
   report('Map data needs updating. Please reload.');
   throw Error('Expected area-v1 score packs');
 }
-const worker=new Worker('tiles.js?v=4');
+const worker=new Worker('tiles.js?v=5');
 const requests=new Map();
 let sequence=0;
 worker.onmessage=({data})=>{
@@ -76,7 +76,7 @@ function addSurface(){
     if(z<12)stops.push(z-.5,.65,z-.25,.45,z-.1,.23,z,0);
     map.addLayer({id,type:'raster',source:id,minzoom:z-2,maxzoom:z===12?24:z,
       paint:{'raster-opacity':['interpolate',['linear'],['zoom'],...stops],
-        'raster-fade-duration':0,'raster-resampling':z===12?'nearest':'linear'}});
+        'raster-fade-duration':0,'raster-resampling':'nearest'}});
   }
 }
 

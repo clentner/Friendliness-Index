@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from scripts.overview import WORLD, area_mean, neighborhoods, pack, padded, regional
+from scripts.overview import WORLD, area_mean, neighborhoods, pack, padded, regional, with_detail
 
 
 class Overview(unittest.TestCase):
@@ -66,12 +66,21 @@ class Overview(unittest.TestCase):
                 n = len(actual)
                 np.testing.assert_array_equal(actual, level[y*n:y*n+n, x*n:x*n+n])
 
-    def test_feather_is_bounded_and_never_sums_towns(self):
-        grid = np.ones((64, 64), 'u1')
-        grid[:4] = 0
-        grid[30, 30] = grid[30, 34] = 170
-        view = regional(grid, 1, 1.65)
-        self.assertEqual(view.max(), 170)
-        self.assertTrue(1 < view[30, 32] < 170)
-        self.assertEqual(view[30, 24], 1)
-        self.assertFalse(view[:4].any())
+    def test_isolated_block_contributes_only_cool_detail(self):
+        area = np.array([[0, 1, 1, 1, 176]], 'u1')
+        peaks = np.array([[0, 1, 121, 255, 255]], 'u1')
+        np.testing.assert_array_equal(with_detail(area, peaks), [[0, 1, 41, 86, 176]])
+
+    def test_core_respects_local_street_shape_and_pack_edges(self):
+        cores = {(0, 0): np.ones((32, 32), 'u1'), (1, 0): np.ones((32, 32), 'u1')}
+        cores[0, 0][12, -1] = 192
+        peaks = np.ones((32, 32), 'u1')
+        peaks[11, 0] = 0
+        peaks[12, :2] = 255
+        view = regional(cores, peaks, 1, 0)
+        # Across the seam, only a cell containing its own high score lights up.
+        self.assertEqual(view[12, 0], 192)
+        self.assertEqual(view[12, 1], 86)
+        self.assertEqual(view[11, 0], 0)
+        self.assertEqual(view[13, 0], 1)
+        self.assertEqual(np.count_nonzero(view > 1), 2)

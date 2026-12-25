@@ -2,11 +2,10 @@
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
-from scipy.ndimage import map_coordinates
+from scipy.ndimage import map_coordinates, maximum_filter
 
-SIDE = 2048
 WORLD = 256 * 2**9  # z9 samples
-HALO = 16  # Covers both the 1 km radius and four coarse display pixels.
+HALO = 8  # Covers the 1 km radius throughout the contiguous US.
 
 
 def area_mean(grid, step):
@@ -21,11 +20,12 @@ def pool(grid, step):
 
 
 def insert(groups, x, y, tile):
+    n = len(tile)
     grid = groups.get((x//8, y//8))
     if grid is None:
-        grid = groups[x//8, y//8] = np.zeros((SIDE, SIDE), 'u1')
-    r, c = (y % 8)*256, (x % 8)*256
-    grid[r:r+256, c:c+256] = tile
+        grid = groups[x//8, y//8] = np.zeros((8*n, 8*n), 'u1')
+    r, c = (y % 8)*n, (x % 8)*n
+    grid[r:r+n, c:c+n] = tile
 
 
 def padded(groups, x, y):
@@ -81,22 +81,24 @@ def neighborhoods(grid, origin_y):
         yield reduce_window(mean, step)
 
 
-def regional(grid, step, sigma):
-    """Keep the strongest 2 km core legible when it fits inside a pixel."""
-    values = pool(grid, step)
-    # A small feather in display pixels. Take the strongest contribution, so
-    # neighboring towns cannot brighten one another or spread into blank cells.
-    signal = (np.maximum(values, 1) - 1).astype('f')
-    for axis in (0, 1):
-        a = np.moveaxis(signal, axis, 0)
-        source = a.copy()
-        for offset in range(1, 5):
-            # A flatter center survives texture filtering at fractional zoom.
-            # The steeper tails limit how far the color extends.
-            weight = float(np.exp(-.5*(offset/sigma)**3))
-            np.maximum(a[offset:], source[:-offset]*weight, out=a[offset:])
-            np.maximum(a[:-offset], source[offset:]*weight, out=a[:-offset])
-    return np.where(values, 1+np.rint(signal), 0).astype('u1')
+def with_detail(area, peaks, support=None):
+    """Keep fine structure inside each pixel without painting surrounding ground."""
+    # A peak alone can reach at most 1/3 of the log scale (56/100 after
+    # display contrast). Warmer detail requires a strong nearby 2 km core.
+    cap = 1/3 if support is None else np.maximum(1/3, (support.astype('f')-1)/254)
+    detail = np.rint((np.maximum(peaks, 1)-1)*cap).astype('u1')
+    return np.where(peaks, np.maximum(area, 1 + detail), 0).astype('u1')
+
+
+def regional(cores, peaks, x, y):
+    # Use adjacent cells only for context, at a fixed resolution. A cell
+    # must supply its own block score regardless of the zoom or its neighbors.
+    context = maximum_filter(padded(cores, x, y), size=3)
+    return with_detail(cores[x, y], peaks, context[HALO:-HALO, HALO:-HALO])
+
+
+def overview_pack(grid):
+    return pack(grid, pool(grid, 2), pool(grid, 4))
 
 
 def pack(*levels):
@@ -106,30 +108,31 @@ def pack(*levels):
 def build_overviews(index, read, write):
     """Store three independent resolutions together in each overview pack."""
     detail = [(key, name) for key, name in index.items() if key.startswith('9/')]
-    means, cores, country = {}, {}, {}
+    means, peaks = {}, {}
 
     def reduce_detail(item):
         key, name = item
         _, x, y = map(int, key.split('/'))
-        return x, y, area_mean(read(name), 8)
+        grid = read(name)
+        return x, y, area_mean(grid, 8), pool(grid, 16)
 
     with ThreadPoolExecutor(max_workers=2) as executor:
-        for x, y, tile in executor.map(reduce_detail, detail):
-            insert(means, x, y, tile)
+        for x, y, mean, peak in executor.map(reduce_detail, detail):
+            insert(means, x, y, mean)
+            insert(peaks, x, y, peak)
 
+    cores, local, country = {}, {}, {}
     for (x, y), grid in means.items():
-        z8, z7, z6 = neighborhoods(padded(means, x, y), y*SIDE)
-        write(f'6/{x}/{y}', pack(grid, z8, z7))
+        z8, z7, z6 = neighborhoods(padded(means, x, y), y*len(grid))
+        peak = peaks.pop((x, y))
+        write(f'6/{x}/{y}', pack(grid, with_detail(z8, peak), with_detail(z7, pool(peak, 2))))
         insert(cores, x, y, z6)
+        insert(local, x, y, pool(peak, 4))
 
     for x, y in cores:
-        grid = padded(cores, x, y)
-        levels = []
-        for step, sigma in [(1, 1.5), (2, 1.65), (4, 1.75)]:
-            trim = HALO // step
-            levels.append(regional(grid, step, sigma)[trim:-trim, trim:-trim])
-        write(f'3/{x}/{y}', pack(*levels))
-        insert(country, x, y, pool(cores[x, y], 8))
+        grid = regional(cores, local[x, y], x, y)
+        write(f'3/{x}/{y}', overview_pack(grid))
+        insert(country, x, y, pool(grid, 8))
 
     for (x, y), grid in country.items():
-        write(f'0/{x}/{y}', pack(*(regional(grid, step, 1.75) for step in (1, 2, 4))))
+        write(f'0/{x}/{y}', overview_pack(grid))
