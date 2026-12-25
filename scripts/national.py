@@ -6,6 +6,7 @@ import osmium, shapefile, shapely
 from shapely.geometry import shape, mapping
 from pyproj import Geod
 from pilot.source import allowed_poi, walking, permitted
+from scripts.city_cores import publish_cores
 
 OLD = Path(os.environ.get('FI_PREVIOUS','.'))
 DATA = Path('data')
@@ -238,9 +239,6 @@ def stage(code):
     vendor.mkdir(exist_ok=True)
     for path in (OLD/'build/ma-ny-continuous-ui300/vendor').glob('*'):
         if path.name.lower().startswith('maplibre'): shutil.copy(path,vendor)
-    for path in Path('web/national').glob('*'): shutil.copy(path,SITE)
-    shutil.copy('web/style.css',SITE)
-    shutil.copy('deploy/_headers',SITE)
     manifest = SITE/'manifest.json'
     doc = json.loads(manifest.read_text()) if manifest.exists() else {'states':{},'packs':{}}
     index = doc['packs']
@@ -272,14 +270,26 @@ def stage(code):
     border = shapely.set_precision(shapes.simplify(.003),.0001)
     (SITE/'coverage.json').write_text(json.dumps(mapping(border),separators=(',',':')))
     doc['bbox'] = shapes.bounds
+    return finish_site(doc)
+
+def finish_site(doc):
+    """Also usable on an existing national build without re-scoring states."""
+    folder = SITE/'datasets'
+    manifest = SITE/'manifest.json'
+    publish_cores(folder, doc)
+    for path in Path('web/national').glob('*'): shutil.copy(path,SITE)
+    shutil.copy('web/style.css',SITE)
+    shutil.copy('deploy/_headers',SITE)
     tmp = manifest.with_suffix('.tmp')
     tmp.write_text(json.dumps(doc,separators=(',',':')))
     tmp.replace(manifest)
-    active = set(index.values())
+    active = set(doc['packs'].values())
     for path in folder.glob('*.bin'):
         if path.name not in active: path.unlink()
+    for path in folder.glob('cores-*.json'):
+        if path.name != doc['cores']: path.unlink()
     sizes = [f.stat().st_size for f in SITE.rglob('*') if f.is_file()]
-    print(code,len(sizes),'files',sum(sizes),'bytes',max(sizes),'largest')
+    print(len(sizes),'files',sum(sizes),'bytes',max(sizes),'largest')
     if len(sizes)>=18000 or max(sizes)>=22*1024**2:
         raise RuntimeError('Approaching Pages Free limits. Deployment paused.')
     return doc
@@ -361,5 +371,10 @@ def rollout():
         released.append(code)
 
 if __name__=='__main__':
-    rollout()
+    if len(sys.argv)==1:
+        rollout()
+    elif sys.argv[1:] == ['--refresh-viewer']:
+        finish_site(json.loads((SITE/'manifest.json').read_text()))
+    else:
+        raise SystemExit('Usage: python -m scripts.national [--refresh-viewer]')
 
