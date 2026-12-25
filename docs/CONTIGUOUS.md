@@ -87,3 +87,16 @@ This checks delivery and decoding, not independent correctness of the routes.
 
     python scripts/national-fixtures.py > build/fixtures.json
     node scripts/national-final.cjs
+
+## Alaska and Hawaii
+
+[Alaska](https://7dc7ea37.friendliness-index.pages.dev) and then
+[Hawaii](https://e42352b2.friendliness-index.pages.dev) extended the existing
+release using the scorer from 95f91ab and the same December 24 Geofabrik
+snapshot. The 2,383 original detail file hashes were unchanged. Home retains
+the Lower 48 view. The state picker frames Alaska across the date line and
+Hawaii around the main islands. Tap longitude wraps at 180 degrees.
+
+The 50 states plus DC use 3,348 build inputs and 467,361,282 bytes. The
+largest asset is 1,669,967 bytes. The final browser check matched a score
+in all 51 jurisdictions and exercised both island views and Home.
