@@ -31,7 +31,9 @@ export class Surface {
     this.document = manifestFor(['original','metro','ny','live'].includes(mode) ? mode : 'iowa');
     this.pending = new Map();
     this.blocks = ['tiny','blocks','broad'].includes(mode);
-    this.worker = new Worker(mode === 'live' ? '/tiles.js?v=11' : 'worker.js?mode='+mode);
+    const workerURL = new URL('worker.js'+new URL(import.meta.url).search,import.meta.url);
+    workerURL.searchParams.set('mode',mode);
+    this.worker = new Worker(mode === 'live' ? '/tiles.js?v=11' : workerURL);
     this.worker.onmessage = ({data}) => {
       const item = this.pending.get(data.id);
       if (!item) return;

@@ -1,5 +1,8 @@
-import {Surface} from './surface.js';
-import {views, pairs, styles, history as releases} from './views.js';
+// Pass the HTML release key through the entire module and worker graph.
+const revision = new URL(import.meta.url).search;
+const [{Surface}, {views, pairs, styles, history:releases}] = await Promise.all([
+  import('./surface.js'+revision), import('./views.js'+revision)
+]);
 
 const $ = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];

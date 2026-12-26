@@ -80,6 +80,10 @@ Check the protocol, layer opacity and zoom rules against the archived viewer.
 The lab reproduces the older maximum and newer continuous renderers, without
 archiving the surrounding site controls. Keep existing aliases stable.
 For a new comparison add entries to views or pairs in web/qa/views.js.
+When shipping a Map lab change, update the release suffix on the script and
+stylesheet in web/qa/index.html. The script passes this key to the view list,
+map controller, worker and experimental effects. The QA page and scripts
+revalidate on use. Archived packs keep immutable, content-addressed URLs.
 
 For an ongoing refresh copy the assembled qa directory under
 build/refresh/site before the next deployment. It is independent of the

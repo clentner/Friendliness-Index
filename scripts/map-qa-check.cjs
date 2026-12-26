@@ -20,6 +20,15 @@ const host = process.argv[2] || 'https://maps.chrislentner.com';
       await page.screenshot({path:'build/check-'+name+'.png'});
       console.log(name, page.url());
     };
+    await page.goto(host+'/qa/?view=sfblocks&a=wash&b=blocks&v=blocks1');
+    await page.waitForSelector('section select option',{state:'attached'});
+    for (const menu of await page.locator('section select').all()) {
+      const labels=await menu.locator('option').allTextContents();
+      for(const label of ['Before wash','Small gaps','Block interiors','Larger blocks'])
+        assert(labels.includes(label), 'Missing experiment '+label);
+    }
+    assert.equal(await page.locator('section select').last().inputValue(),'blocks');
+    await check('blocks');
     await page.goto(host+'/qa/');
     await check('oneonta');
     await page.mouse.click(293,441);
