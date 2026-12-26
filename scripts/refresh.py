@@ -82,6 +82,24 @@ def stage(old, prior, updated, cache):
     return n.finish_site(doc, cache=cache)
 
 
+def wait_for_release(prior, doc):
+    # Different edge servers can briefly return the previous release.
+    # Only tolerate that exact predecessor, never an unrelated change.
+    consecutive = 0
+    for _ in range(36):
+        current = remote()
+        if current == doc:
+            consecutive += 1
+            if consecutive == 2:
+                return
+        elif current == prior:
+            consecutive = 0
+        else:
+            raise RuntimeError('Production changed during verification')
+        time.sleep(3)
+    raise RuntimeError('Production manifest did not converge')
+
+
 def publish(code, prior, doc):
     current = remote()
     if current == prior:
@@ -91,22 +109,20 @@ def publish(code, prior, doc):
                        check=True, timeout=600)
     elif current != doc:
         raise RuntimeError('Production changed independently. Check before resuming.')
-    for _ in range(36):
-        if remote() == doc:
-            break
-        time.sleep(5)
-    else:
-        raise RuntimeError('Production manifest did not converge')
     for attempt in range(3):
+        wait_for_release(prior, doc)
         try:
             n.verify(LIVE, code)
+            if remote() == prior:
+                continue
             break
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             if attempt == 2:
                 raise
             time.sleep(15)
-    if remote() != doc:
-        raise RuntimeError('Production changed during verification')
+    else:
+        raise RuntimeError('Previous deployment still visible after QA')
+    wait_for_release(prior, doc)
     record = dict(code=code, verified=time.time(), packs=len(doc['packs']), manifest=doc)
     n.write_marker(ROOT/f'{code}.json', json.dumps(record, separators=(',', ':')))
     print(time.ctime(), 'Verified production', code, len(doc['refreshed']), '/', len(n.STATES))

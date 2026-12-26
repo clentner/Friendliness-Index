@@ -36,11 +36,17 @@ class Refresh(unittest.TestCase):
         current = {'refreshed':['MA'], 'packs':{}}
         with tempfile.TemporaryDirectory() as temp, patch.object(r, 'ROOT', Path(temp)), \
              patch.object(r, 'remote', return_value=current), patch.object(r.n, 'verify') as verify, \
-             patch.object(r.subprocess, 'run') as deploy:
+             patch.object(r.subprocess, 'run') as deploy, patch.object(r.time, 'sleep'):
             r.publish('MA', {}, current)
             deploy.assert_not_called()
             verify.assert_called_once_with(r.LIVE, 'MA')
             self.assertEqual(r.read(Path(temp)/'MA.json')['manifest'], current)
+
+    def test_previous_manifest_can_briefly_reappear_during_propagation(self):
+        from scripts import refresh as r
+        with patch.object(r, 'remote', side_effect=[1,2,1,2,2]) as fetch, patch.object(r.time, 'sleep'):
+            r.wait_for_release(1,2)
+            self.assertEqual(fetch.call_count, 5)
 
     def test_foreign_deployment_stops_queue_without_receipt(self):
         from scripts import refresh as r

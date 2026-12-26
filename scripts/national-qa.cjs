@@ -15,6 +15,8 @@ const assert=require('node:assert/strict');
     await page.waitForFunction(()=>qa.map.loaded());
     await page.screenshot({path:'build/overview.png'});
     assert.equal(await page.evaluate(()=>qa.manifest.aggregation),'area-v1');
+    assert(await page.evaluate(c=>!qa.manifest.refreshed || qa.manifest.refreshed.includes(c),code),
+           'Browser received a stale state manifest');
     await page.evaluate(center=>qa.map.jumpTo({center,zoom:5.5}),[+lon,+lat]);
     await page.waitForFunction(()=>qa.map.loaded());
     const values=await page.evaluate(async ()=>{
