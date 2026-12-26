@@ -154,15 +154,17 @@ These curves preserve ordering and never depend on the visible cities.
 Overview taps include both the footprint adjustment and the contrast curves.
 
 The palette uses the value **before display contrast** to distinguish
-exceptional areas that would otherwise look equally red. Above code 229
-at camera zooms 1–8, red transitions through crimson to hot pink at 255.
-The threshold rises to 242 at camera zoom 9 and 248 from 10 onward as
-the sampled area shrinks. The colors below each threshold and the numeric
-tap scale stay unchanged. Two pink shades may share a rounded tap value.
-The [six-city calibration](SCORE-LIMITS.md) led to an additional light pink
-gradient above 30 at street level. It reaches its lightest shade at 100.
-Camera zooms 9 and 10 average the extended log scores. Camera zooms 1–8
-keep using the original encoded scale to compare compact metro centers.
+exceptional areas that would otherwise look equally red. At camera zooms
+1–8, the overview codes above 229 deepen to crimson at 245 and reach
+magenta at 255. Two shades can share a rounded tap value.
+
+At street level, code 234 begins the transition to vivid red at score 30.
+Red deepens to crimson at 40, reaches magenta at 50 and lightens to pale
+pink at the [display limit of 100](SCORE-LIMITS.md). The same scale applies
+everywhere. In the MA, NY, TX and KS preview, the highest score within
+500 m of Davis Square was 31.9 and Harvard Square reached 47.6. Within
+500 m of the Lower Manhattan peak, 644 samples exceeded 50. Camera zooms
+9 and 10 use this palette on averages of the extended log scores.
 
 ### Checks against the 39 states plus DC snapshot through Wyoming
 
@@ -208,8 +210,8 @@ Counts can vary with pixel alignment and fractional zoom.
 For a dense center, sample the 86 × 86 pixels around (−73.975, 40.738)
 at camera zoom 8, about 20 km on each side. Reducing the extra width in
 already warm areas lowered the count at or above 95/100 before rounding
-from 1,103 (6d73f1e) to 441. Of those, 354 enter the red-to-pink
-range and 69 reach the ceiling. Across the full snapshot at camera zoom
+from 1,103 (6d73f1e) to 441. Of those, 354 exceed code 229
+and 69 reach the ceiling. Across the full snapshot at camera zoom
 6, all 13 pixels at code 242 or higher were within 20 km of that center.
 
 In North Carolina east of 78.64° W, 17 of 59 original z2 pixel centers

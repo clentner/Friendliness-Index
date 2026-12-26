@@ -66,7 +66,9 @@ function get(name) {
   return pending.get(name);
 }
 const stops = [[34,62,92],[52,112,133],[92,166,159],[195,215,161],[250,218,126],[246,156,85],[209,80,61]];
-const hotStops = [[249,22,37],[252,0,92],[255,0,173]];
+function scoreValue(score){
+  return 1+254*Math.log1p(score)/Math.log(31);
+}
 function intensity(v,z){
   if(!v || z>=11)return v;
   // Give broad averages more contrast. Stretch yellow to red at middle zooms.
@@ -78,22 +80,27 @@ function intensity(v,z){
 }
 function makePalette(z){
   const palette=new Uint8ClampedArray(4*512);
-  // Use the stored value here. Contrast can push very different scores
-  // to the same red. Narrow the hottest band as we approach single blocks.
-  const redLimit=z<=9 ? 229 : z===10 ? 242 : 248;
-  // The view picks up this zoom's last ordinary color as the loop fills it.
-  const hot=[palette.subarray(4*redLimit,4*redLimit+3),...hotStops];
-  for(let raw=1;raw<=255;raw++){
+  // Contrast can push different scores to the same red. Use the stored
+  // value for the hottest colors so dense centers keep their detail.
+  const overview=z<=9;
+  let lower=overview ? 229 : 234;
+  for(let raw=1;raw<=lower;raw++){
     const v=intensity(raw,z);
-    const colors=raw>redLimit ? hot : stops;
-    const t=raw>redLimit ? (raw-redLimit)*hotStops.length/(255-redLimit) : (v-1)*6/254;
-    const i=Math.min(colors.length-2,Math.floor(t));
-    for(let c=0;c<3;c++)palette[4*raw+c]=colors[i][c]*(1-t+i)+colors[i+1][c]*(t-i);
+    const t=(v-1)*6/254, i=Math.min(stops.length-2,Math.floor(t));
+    for(let c=0;c<3;c++)palette[4*raw+c]=stops[i][c]*(1-t+i)+stops[i+1][c]*(t-i);
     palette[4*raw+3]=v===1 ? 128 : z<=7 ? 204+v*.25 : 215;
   }
-  for(let i=1;i<=256;i++){
-    const p=i/256;
-    palette.set([255,189*p,173+47*p,215],4*(255+i));
+  // Overview packs contain only byte codes. Detail packs extend the
+  // logarithmic scale past 30, reaching magenta at 50 and pale pink at 100.
+  const indices=overview ? [237,245,255] : [255,colorIndex(scoreValue(40)),colorIndex(scoreValue(50)),511];
+  const colors=[[247,39,29],[240,6,44],[255,0,173],[255,189,220]];
+  for(const [i,upper] of indices.entries()){
+    for(let raw=lower+1;raw<=upper;raw++){
+      const f=(raw-lower)/(upper-lower);
+      for(let c=0;c<3;c++)palette[4*raw+c]=palette[4*lower+c]*(1-f)+colors[i][c]*f;
+      palette[4*raw+3]=z<=7 ? 204+intensity(raw,z)*.25 : 215;
+    }
+    lower=upper;
   }
   return new Uint32Array(palette.buffer);
 }
@@ -102,7 +109,7 @@ function detailValue(grid,index){
   const v=grid[index];
   if(v!==255 || !grid.high)return v;
   const score=grid.high.get(index);
-  return score>30 ? 1+254*Math.log1p(score)/Math.log(31) : v;
+  return score>30 ? scoreValue(score) : v;
 }
 function colorIndex(value){
   if(value<=255)return value;

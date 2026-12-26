@@ -11,7 +11,7 @@ if(manifest.aggregation!=='area-v1'){
   report('Map data needs updating. Please reload.');
   throw Error('Expected area-v1 score packs');
 }
-const worker=new Worker('tiles.js?v=9');
+const worker=new Worker('tiles.js?v=10');
 const requests=new Map();
 let sequence=0;
 worker.onmessage=({data})=>{
@@ -107,7 +107,7 @@ map.on('load',()=>{
     'line-opacity':['interpolate',['linear'],['zoom'],4,.4,8,1]}});
 
   const select=$('state');
-  if(manifest.highScores)$('limits').textContent='At street level, hot pink lightens as scores rise from 30 to 100. Tap a block to see its score, even above 100.';
+  if(manifest.highScores)$('limits').textContent='At street level, red deepens through 40, turns magenta at 50 and fades to pale pink at 100. Tap a block to see its score, even above 100.';
   if(Object.keys(manifest.states).length<48)select.options[0].textContent='All states';
   for(const [code,[name]] of Object.entries(manifest.states).sort((a,b)=>a[1][0].localeCompare(b[1][0])))
     select.add(new Option(name,code));
@@ -122,7 +122,9 @@ map.on('load',()=>{
   };
   function updateKey(){
     const zoom=map.getZoom();
-    if(manifest.highScores)$('key').style.setProperty('--peak',zoom>8?'#ffbddc':'#ff00ad');
+    const tail=zoom<=8?'#f7271d 81%,#f0062c 90%,#ff00ad':
+      manifest.highScores?'#f7271d 78%,#f0062c 84%,#ff00ad 92%,#ffbddc':'#f7271d';
+    $('key').style.setProperty('--tail',tail);
     const label=zoom<5?'Metro access':zoom<8?'Neighborhood access':zoom<11?'Local access':'Walking score';
     if($('measure').textContent!==label)$('measure').textContent=label;
   }

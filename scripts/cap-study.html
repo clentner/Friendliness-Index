@@ -17,8 +17,8 @@ figure{margin:0}figcaption{font-weight:600;margin:0 0 8px}figcaption span{font-w
 canvas{display:block;width:100%;height:min(47vh,515px);image-rendering:pixelated;border-radius:6px;cursor:crosshair;touch-action:none}
 p{margin:6px 0 12px;color:#496560}output{font-weight:600}
 footer{margin-top:10px;font-size:13px}
-.legend{display:flex;gap:8px;align-items:center}.bar{width:108px;background:linear-gradient(90deg,#223e5c,#347085,#5ca69f,#c3d7a1,#fada7e,#f69c55,#d1503d 82%,#f91625 88%,#fc005c 94%,#ff00ad)}
-.bar,.tail{height:10px;border-radius:4px}.tail{width:75px;background:linear-gradient(90deg,#ff00ad,#ffbddc)}
+.legend{display:flex;gap:8px;align-items:center}.bar{width:108px;background:linear-gradient(90deg,#223e5c,#347085,#5ca69f,#c3d7a1,#fada7e,#f69c55,#d1503d 92%,#f7271d)}
+.bar,.tail{height:10px;border-radius:4px}.tail{width:75px;background:linear-gradient(90deg,#f7271d,#f0062c 24%,#ff00ad 42%,#ffbddc)}
 .scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:13px}
 th,td{padding:7px 10px;border-bottom:1px solid #d7e4df;text-align:right}
 th:first-child,td:first-child{text-align:left}tr.selected{background:#deeee7}tbody tr:last-child{font-weight:700}
@@ -35,7 +35,7 @@ small{display:block;color:#516663;margin-top:16px}a{color:inherit}
 <h2>How much detail does each limit hide?</h2>
 <p>Counts show samples above each limit in the full 10 km square. Percentiles use only scores over 30. The peak is uncapped.</p>
 <div class="scroll"><table><thead><tr><th>Downtown</th><th>Mapped</th><th>&gt;30</th><th>&gt;50</th><th>&gt;75</th><th>&gt;100</th><th>&gt;150</th><th>P90</th><th>P95</th><th>P99</th><th>Peak</th></tr></thead><tbody></tbody></table></div>
-<small>Drag or zoom either map to move both. The two maps use identical block scores. Above 30, magenta lightens to pink on a logarithmic scale. Unmapped areas stay blank. Each square uses the national walking metric with the updated recreation rules and the December 24, 2026 Geofabrik extracts. © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</small>
+<small>Drag or zoom either map to move both. The two maps use identical block scores. Above 30, red turns magenta and then light pink on a logarithmic scale. Unmapped areas stay blank. Each square uses the national walking metric with the updated recreation rules and the December 24, 2026 Geofabrik extracts. © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</small>
 <script>
 const {cities,caps,palette,rows}=/* STUDY */;
 const all=s=>[...document.querySelectorAll(s)], nav=document.querySelector('nav');
@@ -52,12 +52,12 @@ for(const row of rows){
 }
 function color(v,limit){
  if(!Number.isFinite(v))return [233,239,237,255];
- const i=4*(1+Math.round(254*Math.min(1,Math.log1p(v)/Math.log(31))));
- const rgba=palette.slice(i,i+4);
+ let index=1+Math.round(254*Math.min(1,Math.log1p(v)/Math.log(31)));
  if(v>30 && limit>30){
   const f=Math.min(1,Math.log((1+v)/31)/Math.log((1+limit)/31));
-  rgba[1]=189*f;rgba[2]=173+47*f;
+  index+=Math.round(256*f);
  }
+ const rgba=palette.slice(4*index,4*index+4);
  const alpha=.84*rgba[3]/255;
  return [233,239,237].map((b,i)=>b+(rgba[i]-b)*alpha).concat(255);
 }

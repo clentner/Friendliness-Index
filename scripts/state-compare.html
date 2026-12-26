@@ -42,6 +42,10 @@ const views={
  houston:['Houston, TX',-95.37,29.755,10],
  gardens:['Garden cluster, KS',-94.69254,38.99464,13],
  boston:['Boston, MA',-71.064,42.356,10],
+ davis:['Davis Square, MA',-71.1227,42.3967,13],
+ harvard:['Harvard Square, MA',-71.119,42.3735,13],
+ bos:['Boston & Cambridge',-71.088,42.371,11],
+ mid:['Midtown, NY',-73.9851,40.758,12],
  peak:['NYC peak',-73.99721146,40.71798927,12],
  newyork:['New York State',-75.2,42.85,5.5],
  mass:['Massachusetts',-71.8,42.2,6.55],
@@ -99,7 +103,7 @@ async function inspect(point){
   const qa=frame.contentWindow.qa;
   const value=await (z<11 ? qa.areaAccess(point,z) : qa.score(point.lng,point.lat));
   if(token!==version)return;
-  outputs[i].value=value==null?'—':z<11?value+'/100':!i&&value>=29.99?'30+':value.toFixed(2);
+  outputs[i].value=value==null?'—':z<11?value+'/100':!qa.manifest.highScores&&value>=29.99?'30+':value.toFixed(2);
  }
 }
 async function start(){

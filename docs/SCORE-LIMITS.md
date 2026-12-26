@@ -1,9 +1,12 @@
 # Choosing a walking score display limit
 
 Use **100 for display** and retain uncapped values for analysis and taps.
-Keep the existing colors through 30. In the preview, a score above 30
-moves from hot magenta to light pink by the fraction
+The comparison holds colors fixed through 30. Above 30 it moves along
+the red, magenta and light pink gradient by the fraction
 `log((score + 1) / 31) / log((limit + 1) / 31)`, clamped to 1.
+With the chosen limit, red deepens through 40 and reaches magenta at 50.
+In the 10 km samples below, that leaves 1,560 scores above 50 in New York,
+284 in San Francisco and three in Boston.
 Changing the denominator for the entire 0–30 scale would also change
 the colors of ordinary streets and the inputs to the overview algorithm.
 
