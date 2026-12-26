@@ -10,7 +10,8 @@ city center. Taps always report the block score, even in a metro view.
 
 ## Texture experiment
 
-At z11 and above, the national viewer uses the street grid. Code 0 is
+At z11 and above, the national viewer uses the street grid. In the archived
+Iowa viewer, code 0 is
 unsampled ground and fully transparent. Code 1 represents a sampled score of
 zero after rounding. It gets 128/255 opacity in the tile. Code 2 jumps to
 215/255, before multiplying both by the layer opacity of 0.84.
@@ -29,6 +30,12 @@ unsampled areas. Clearer streets tests more basemap contrast and a translucent
 street layer on top. Hotspots only moves the opacity transition to 45–114.
 These choices change neither scoring nor aggregation. The reference and the
 experiments use the same Iowa checkpoint throughout the country.
+
+Blue wash is now the production treatment. The street layer and the
+scores surround a blue background layer with opacity 0.62 at zoom 7,
+0.46 at zoom 11 and 0.34 at zoom 13. The Scores switch hides both the
+wash and the score layers. Compare the Iowa checkpoint and Live scores
+in History to see the difference. Later releases also change the scores.
 
 ## Rebuilding and maintaining the library
 

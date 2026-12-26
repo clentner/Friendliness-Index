@@ -27,7 +27,7 @@ export const pairs = {
 views.philly = ['Philadelphia, PA', -75.1636,39.9526,10,'Look for a continuous downtown core.'];
 views.kc = ['Kansas City, MO', -94.5786,39.0997,10,'Compare the individual neighborhood centers.'];
 export const styles = {
-  iowa: ['Current scale', 'The standard colors at the Iowa checkpoint. Even a zero gets a blue tint.'],
+  iowa: ['Before wash', 'The original colors at the Iowa checkpoint. Even a zero gets a blue tint.'],
   fade: ['Fade low scores', 'Zero disappears. Blue fades in gradually. Yellow, red and pink stay unchanged.'],
   peaks: ['Hotspots only', 'Hide weak signals and bring the overlay back gradually near teal.'],
   wash: ['Blue wash', 'Low scores fade into a blue background that darkens as you zoom out. Tap for actual block scores.'],

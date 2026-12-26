@@ -78,7 +78,7 @@ function intensity(v,z){
   const warm=(z===5 || z===10) ? .45 : .9;
   return Math.round(v+warm*(v-171)*(255-v)/84);
 }
-function makePalette(z){
+function makePalette(z, fade=true){
   const palette=new Uint8ClampedArray(4*512);
   // Contrast can push different scores to the same red. Use the stored
   // value for the hottest colors so dense centers keep their detail.
@@ -89,6 +89,12 @@ function makePalette(z){
     const t=(v-1)*6/254, i=Math.min(stops.length-2,Math.floor(t));
     for(let c=0;c<3;c++)palette[4*raw+c]=stops[i][c]*(1-t+i)+stops[i+1][c]*(t-i);
     palette[4*raw+3]=v===1 ? 128 : z<=7 ? 204+v*.25 : 215;
+    // Blend weak scores into the uniform background. Apply smoothstep
+    // after quantizing alpha, as in the archived Map lab experiment.
+    if(fade && v<91){
+      const t=(v-1)/90;
+      palette[4*raw+3]*=t*t*(3-2*t);
+    }
   }
   // Overview packs contain only byte codes. Detail packs extend the
   // logarithmic scale past 30, reaching magenta at 50 and pale pink at 100.

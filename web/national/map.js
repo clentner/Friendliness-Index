@@ -11,7 +11,7 @@ if(manifest.aggregation!=='area-v1'){
   report('Map data needs updating. Please reload.');
   throw Error('Expected area-v1 score packs');
 }
-const worker=new Worker('tiles.js?v=10');
+const worker=new Worker('tiles.js?v=11');
 const requests=new Map();
 let sequence=0;
 worker.onmessage=({data})=>{
@@ -59,6 +59,9 @@ async function score(lon,lat){
 const sources=offline?{}:{base:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19}};
 const layers=[{id:'background',type:'background',paint:{'background-color':'#e9efed'}}];
 if(!offline) layers.push({id:'base',type:'raster',source:'base',paint:{'raster-saturation':-.8,'raster-opacity':.82}});
+layers.push({id:'walk-wash',type:'background',paint:{
+  'background-color':'#223e5c',
+  'background-opacity':['interpolate',['linear'],['zoom'],7,.62,11,.46,13,.34]}});
 // Frame the Aleutians across 180 degrees and Hawaii's main islands.
 const views={AK:[-188,51,-129,71.5],HI:[-160.35,18.9,-154.7,22.35]};
 const home=manifest.home||manifest.bbox;
@@ -71,7 +74,7 @@ map.on('error',e=>{console.error(e.error);report('Some tiles could not load. Ple
 
 // A 256 px tile at z is native at camera zoom z-1. Draw the two adjacent
 // resolutions throughout a fractional zoom, even when the camera is still.
-const scoreLayers=[];
+const scoreLayers=['walk-wash'];
 function addSurface(){
   for(let z=2;z<=12;z++){
     const id='walk-'+z;

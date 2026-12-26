@@ -15,6 +15,7 @@ const assert=require('node:assert/strict');
     await page.waitForFunction(()=>qa.map.loaded());
     await page.screenshot({path:'build/overview.png'});
     assert.equal(await page.evaluate(()=>qa.manifest.aggregation),'area-v1');
+    assert(await page.evaluate(()=>!!qa.map.getLayer('walk-wash')), 'Missing blue wash');
     assert(await page.evaluate(c=>!qa.manifest.refreshed || qa.manifest.refreshed.includes(c),code),
            'Browser received a stale state manifest');
     await page.evaluate(center=>qa.map.jumpTo({center,zoom:5.5}),[+lon,+lat]);
@@ -47,6 +48,8 @@ const assert=require('node:assert/strict');
     await page.uncheck('#overlay');
     assert(await page.evaluate(()=>qa.map.getStyle().layers.filter(l=>l.id.startsWith('walk-'))
       .every(l=>qa.map.getLayoutProperty(l.id,'visibility')==='none')));
+    await page.check('#overlay');
+    assert.equal(await page.evaluate(()=>qa.map.getLayoutProperty('walk-wash','visibility')),'visible');
     assert.equal(await page.locator('.map-error').count(),0);
     assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
     assert.deepEqual(errors,[]);
