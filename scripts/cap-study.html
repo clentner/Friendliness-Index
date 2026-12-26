@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Walking access · Comparing score limits</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{font:14px/1.45 system-ui,sans-serif;margin:auto;max-width:1240px;padding:22px;color:#183b38;background:#f9faf7;font-variant-numeric:tabular-nums}
+header,nav,.tools,figcaption,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+h1{font-size:24px;letter-spacing:-.8px;margin:0}h2{font-size:18px;margin:20px 0 4px}
+select,button{font:inherit;color:inherit;font-weight:600;border:none;border-radius:6px;background:#e6efec;padding:7px 12px;cursor:pointer}
+select:focus-visible,button:focus-visible{outline:3px solid #e75d6f}
+nav{justify-content:start;margin:16px 0}button[aria-pressed=true]{background:#16483f;color:white}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+figure{margin:0}figcaption{font-weight:600;margin:0 0 8px}figcaption span{font-weight:400}
+canvas{display:block;width:100%;height:min(47vh,515px);image-rendering:pixelated;border-radius:6px;cursor:crosshair;touch-action:none}
+p{margin:6px 0 12px;color:#496560}output{font-weight:600}
+footer{margin-top:10px;font-size:13px}
+.legend{display:flex;gap:8px;align-items:center}.bar{width:108px;background:linear-gradient(90deg,#223e5c,#347085,#5ca69f,#c3d7a1,#fada7e,#f69c55,#d1503d 82%,#f91625 88%,#fc005c 94%,#ff00ad)}
+.bar,.tail{height:10px;border-radius:4px}.tail{width:75px;background:linear-gradient(90deg,#ff00ad,#ffbddc)}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:13px}
+th,td{padding:7px 10px;border-bottom:1px solid #d7e4df;text-align:right}
+th:first-child,td:first-child{text-align:left}tr.selected{background:#deeee7}tbody tr:last-child{font-weight:700}
+small{display:block;color:#516663;margin-top:16px}a{color:inherit}
+@media(max-width:750px){body{padding:12px;font-size:12px}h1{font-size:20px}button,select{padding:6px 8px}nav{gap:5px;margin:10px 0}main{gap:6px}canvas{height:min(39vh,60vw)}figcaption{align-items:start;flex-direction:column}figcaption span{font-size:11px}th,td{padding:5px}footer{font-size:11px}.tools{gap:4px}output{width:100%}}
+</style>
+<header><h1>Walking access · Score limits</h1><div class="tools"><button data-view="full">Full 10 km</button><button data-view="peak">Peak 2 km</button><button data-view="close">Peak 1 km</button></div></header>
+<nav aria-label="Downtown samples"></nav>
+<main>
+<figure><figcaption><label>Limit <select id="left"></select></label><span></span></figcaption><canvas aria-label="Left walking access map"></canvas></figure>
+<figure><figcaption><label>Limit <select id="right"></select></label><span></span></figcaption><canvas aria-label="Right walking access map"></canvas></figure>
+</main>
+<footer><div class="legend">Low <i class="bar"></i> 30 <i class="tail"></i> Limit</div><output>Move over either map to inspect the uncapped score</output></footer>
+<h2>How much detail does each limit hide?</h2>
+<p>Counts show samples above each limit in the full 10 km square. Percentiles use only scores over 30. The peak is uncapped.</p>
+<div class="scroll"><table><thead><tr><th>Downtown</th><th>Mapped</th><th>&gt;30</th><th>&gt;50</th><th>&gt;75</th><th>&gt;100</th><th>&gt;150</th><th>P90</th><th>P95</th><th>P99</th><th>Peak</th></tr></thead><tbody></tbody></table></div>
+<small>Drag or zoom either map to move both. The two maps use identical block scores. Above 30, magenta lightens to pink on a logarithmic scale. Unmapped areas stay blank. Each square uses the national walking metric with the updated recreation rules and the December 24, 2026 Geofabrik extracts. © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</small>
+<script>
+const {cities,caps,palette,rows}=/* STUDY */;
+const all=s=>[...document.querySelectorAll(s)], nav=document.querySelector('nav');
+const panels=all('canvas'), inputs=all('select'), output=document.querySelector('output');
+const params=new URLSearchParams(location.search);
+let code,grid,side,view,x,y,span,drag;
+const count=n=>n.toLocaleString('en-US');
+const report=document.querySelector('tbody');
+for(const row of rows){
+ const tr=report.insertRow();
+ const values=[row.city,count(row.mapped),...caps.map(n=>count(row['above'+n])),
+  ...[row.p90,row.p95,row.p99,row.peak].map(v=>v?.toFixed(1)??'—')];
+ for(const v of values)tr.insertCell().textContent=v;
+}
+function color(v,limit){
+ if(!Number.isFinite(v))return [233,239,237,255];
+ const i=4*(1+Math.round(254*Math.min(1,Math.log1p(v)/Math.log(31))));
+ const rgba=palette.slice(i,i+4);
+ if(v>30 && limit>30){
+  const f=Math.min(1,Math.log((1+v)/31)/Math.log((1+limit)/31));
+  rgba[1]=189*f;rgba[2]=173+47*f;
+ }
+ const alpha=.84*rgba[3]/255;
+ return [233,239,237].map((b,i)=>b+(rgba[i]-b)*alpha).concat(255);
+}
+function paint(i){
+ if(!grid)return;
+ const limit=+inputs[i].value, canvas=panels[i], ctx=canvas.getContext('2d');
+ const image=ctx.createImageData(side,side);
+ grid.forEach((v,j)=>image.data.set(color(v,limit),4*j));
+ const tile=document.createElement('canvas');
+ tile.width=tile.height=side;
+ tile.getContext('2d').putImageData(image,0,0);
+ canvas.tile=tile;
+ const n=cities[code]['above'+limit];
+ all('figcaption span')[i].textContent=count(n)+' above limit';
+}
+function draw(){
+ if(!grid)return;
+ panels.forEach(canvas=>{
+  canvas.width=Math.round(canvas.clientWidth*devicePixelRatio);
+  canvas.height=Math.round(canvas.clientHeight*devicePixelRatio);
+  const ctx=canvas.getContext('2d'), k=Math.min(canvas.width,canvas.height)/span;
+  ctx.fillStyle='#e9efed';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(canvas.tile,canvas.width/2-x*k,canvas.height/2-y*k,side*k,side*k);
+ });
+ const p=new URLSearchParams({city:code,left:inputs[0].value,right:inputs[1].value,view});
+ if(location.protocol!=='file:')history.replaceState(null,'','?'+p);
+}
+function focusMap(mode){
+ if(!grid)return;
+ view=mode;
+ const peak=grid.indexOf(cities[code].peak);
+ x=y=side/2;span=side;
+ if(mode==='peak'||mode==='close'){
+  span=side/(mode==='peak'?5:10);
+  x=peak%side+.5;y=Math.floor(peak/side)+.5;
+ }
+ for(const b of all('[data-view]'))b.setAttribute('aria-pressed',b.dataset.view===mode);
+ output.value='Peak score '+cities[code].peak.toFixed(2)+' · '+cities[code].name;
+ draw();
+}
+async function selectCity(key,mode){
+ code=key;
+ const city=cities[key];
+ const compressed=Uint8Array.from(atob(city.data),v=>v.charCodeAt(0));
+ const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'));
+ const values=new Float32Array(await new Response(stream).arrayBuffer());
+ if(key!==code)return;
+ grid=values;side=city.side;
+ for(const b of all('nav button'))b.setAttribute('aria-pressed',b.dataset.key===key);
+ for(const tr of report.rows)tr.classList.toggle('selected',tr.cells[0].textContent===city.name);
+ paint(0);paint(1);focusMap(mode);
+}
+for(const [key,city] of Object.entries(cities)){
+ const b=document.createElement('button');b.textContent=city.name;b.dataset.key=key;
+ b.onclick=()=>selectCity(key,view==='custom'?'full':view);nav.append(b);
+}
+for(const b of all('[data-view]'))b.onclick=()=>focusMap(b.dataset.view);
+inputs.forEach((select,i)=>{
+ for(const c of caps)select.add(new Option(c,c));
+ const initial=+params.get(select.id);
+ select.value=caps.includes(initial)?initial:i?100:30;
+ select.onchange=()=>{paint(i);draw()};
+});
+for(const canvas of panels){
+ const scale=()=>span/Math.min(canvas.clientWidth,canvas.clientHeight);
+ function point(e){return [x+(e.offsetX-canvas.clientWidth/2)*scale(),y+(e.offsetY-canvas.clientHeight/2)*scale()]}
+ function move(dx,dy){
+  x=Math.min(side,Math.max(0,x+dx));y=Math.min(side,Math.max(0,y+dy));
+  view='custom';all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',false));draw();
+ }
+ canvas.onpointermove=e=>{
+  if(!grid)return;
+  if(drag){move((drag.x-e.clientX)*scale(),(drag.y-e.clientY)*scale());drag=e}
+  const [c,r]=point(e).map(Math.floor);
+  const v=c>=0&&r>=0&&c<side&&r<side?grid[c+r*side]:NaN;
+  const [ox,oy]=cities[code].origin;
+  const lon=360*(ox+c+.5)/2**20-180;
+  const lat=Math.atan(Math.sinh(Math.PI*(1-2*(oy+r+.5)/2**20)))*180/Math.PI;
+  output.value=Number.isFinite(v)?'Score '+v.toFixed(2)+'  ·  '+lat.toFixed(5)+', '+lon.toFixed(5):'No sample';
+ };
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=e;canvas.onpointermove(e)};
+ canvas.onlostpointercapture=()=>{drag=null};
+ canvas.onwheel=e=>{
+  if(!grid)return;
+  e.preventDefault();
+  const before=point(e);
+  span=Math.min(side,Math.max(side/20,span*Math.exp(e.deltaY*.0015)));
+  const after=point(e);move(before[0]-after[0],before[1]-after[1]);
+ };
+}
+window.onresize=draw;
+selectCity(Object.hasOwn(cities,params.get('city'))?params.get('city'):'NY',
+ ['peak','close'].includes(params.get('view'))?params.get('view'):'full');
+</script></html>
