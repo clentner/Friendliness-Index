@@ -18,7 +18,7 @@ POI_HASH = hashlib.sha256(Path('poi_config.json').read_bytes()).hexdigest()
 STATES = {}
 for item in shapefile.Reader('data/states.zip').iterShapeRecords():
     code = item.record.STUSPS
-    if int(item.record.STATEFP) < 60 and code not in ('AK','HI'):
+    if int(item.record.STATEFP) < 60:
         STATES[code] = (item.record.NAME, shape(item.shape.__geo_interface__))
 
 def order():
@@ -286,6 +286,10 @@ def stage(code):
     border = shapely.set_precision(shapes.simplify(.003),.0001)
     (SITE/'coverage.json').write_text(json.dumps(mapping(border),separators=(',',':')))
     doc['bbox'] = shapes.bounds
+    # Preserve the mainland home view. The full tile bounds include both
+    # sides of the antimeridian, independently of the state picker views.
+    doc['home'] = shapely.total_bounds([STATES[c][1] for c in doc['states']
+                                        if c not in ('AK','HI')]).tolist()
     return finish_site(doc)
 
 def finish_site(doc):
@@ -400,4 +404,3 @@ if __name__=='__main__':
         finish_site(json.loads((SITE/'manifest.json').read_text()))
     else:
         raise SystemExit('Usage: python -m scripts.national [--refresh-viewer]')
-

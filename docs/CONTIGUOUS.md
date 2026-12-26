@@ -260,3 +260,32 @@ the live release before advancing the receipt. The public manifest is the
 authority for present coverage. The pre-expansion deployment is
 [available here](https://b60a08f4.friendliness-index.pages.dev).
 
+
+## Completed rollout
+
+All 48 contiguous states and DC are available in the [final deployment](https://fa069139.friendliness-index.pages.dev).
+The [release log](../deploy/contiguous-releases.jsonl) records each new jurisdiction
+after live verification. The final site has 2,457 build inputs including _headers,
+456,243,535 bytes total, and a maximum asset size of 1,669,967 bytes.
+No new R2 objects were uploaded.
+
+For the final phone-sized browser regression, run the following in PowerShell
+with the completed data directory. It compares a sample below saturation for
+every jurisdiction with the live decoder and loads the normal basemap at 320 px.
+This checks delivery and decoding, not independent correctness of the routes.
+
+    python scripts/national-fixtures.py > build/fixtures.json
+    node scripts/national-final.cjs
+
+## Alaska and Hawaii
+
+[Alaska](https://7dc7ea37.friendliness-index.pages.dev) and then
+[Hawaii](https://e42352b2.friendliness-index.pages.dev) extended the existing
+release using the scorer from 95f91ab and the same December 24 Geofabrik
+snapshot. The 2,383 original detail file hashes were unchanged. Home retains
+the Lower 48 view. The state picker frames Alaska across the date line and
+Hawaii around the main islands. Tap longitude wraps at 180 degrees.
+
+The 50 states plus DC use 3,348 build inputs and 467,361,282 bytes. The
+largest asset is 1,669,967 bytes. The final browser check matched a score
+in all 51 jurisdictions and exercised both island views and Home.
