@@ -5,7 +5,8 @@ import numpy as np
 import osmium, shapefile, shapely
 from shapely.geometry import shape, mapping
 from pyproj import Geod
-from pilot.source import allowed_poi, walking, permitted
+from pilot.source import walking, permitted
+from pilot.sites import destination_kind, resolve_sites, site_geometry
 from scripts.overview import build_overviews
 
 OLD = Path(os.environ.get('FI_PREVIOUS','.'))
@@ -13,6 +14,7 @@ DATA = Path('data')
 SITE = Path('build/us')
 WORLD = 2**20  # z12 pixels
 CONFIG = json.loads(Path('poi_config.json').read_text())
+POI_HASH = hashlib.sha256(Path('poi_config.json').read_bytes()).hexdigest()
 STATES = {}
 for item in shapefile.Reader('data/states.zip').iterShapeRecords():
     code = item.record.STUSPS
@@ -32,7 +34,13 @@ def project(lon,lat):
 def extract(code, source):
     root = DATA/code
     root.mkdir(exist_ok=True)
-    if (root/'done').exists(): return
+    marker = root/'done'
+    stamp = json.dumps([str(source), POI_HASH])
+    if marker.exists():
+        if marker.read_text() != stamp:
+            raise ValueError("Source or POI policy changed. Use a fresh state build directory.")
+        return
+    sites = {}
     for f in root.glob('*.edges'): f.unlink()
     edges, places = [], []
     def flush():
@@ -56,15 +64,20 @@ def extract(code, source):
     stream.with_locations('sparse_mem_array').with_filter(osmium.filter.KeyFilter('highway',*CONFIG['allow']))
     for obj in stream:
         tags = dict(obj.tags)
-        poi = allowed_poi(tags,CONFIG) and permitted(tags)
+        poi = destination_kind(tags, CONFIG) if permitted(tags) else None
         if obj.is_node():
-            if poi: places.append((obj.location.lon,obj.location.lat))
+            if poi and poi != "other":
+                sites[f"n{obj.id}"] = (poi, tags.get("name", ""), site_geometry([(obj.location.lon, obj.location.lat)]))
+            elif poi:
+                places.append((obj.location.lon,obj.location.lat))
             continue
         road = walking(tags) and tags.get('highway') not in ('motorway','motorway_link')
         if not road and not poi: continue
         pts = [(p.ref,p.lon,p.lat) for p in obj.nodes if p.location.valid()]
         if len(pts)!=len(obj.nodes) or not pts: continue
-        if poi:
+        if poi and poi != "other":
+            sites[f"w{obj.id}"] = (poi, tags.get("name", ""), site_geometry([p[1:] for p in pts]))
+        elif poi:
             if pts[0]==pts[-1] and len(pts)>1: pts2=pts[:-1]
             else: pts2=pts
             places.append((sum(p[1] for p in pts2)/len(pts2),sum(p[2] for p in pts2)/len(pts2)))
@@ -72,9 +85,10 @@ def extract(code, source):
             edges.extend(a+b for a,b in zip(pts,pts[1:]) if a[0]!=b[0])
             if len(edges)>150000: flush()
     flush()
-    np.save(root/'pois',np.column_stack(project(*np.asarray(places).T)))
+    places.extend(xy for _, xy in resolve_sites(sites, CONFIG))
+    np.save(root/'pois',np.column_stack(project(*np.asarray(places).reshape(-1, 2).T)))
     print(code,len(places),'destinations',flush=True)
-    (root/'done').write_text(str(source))
+    marker.write_text(stamp)
 
 def source(code):
     name = STATES[code][0].lower().replace(' ','-')
@@ -176,6 +190,16 @@ def compute(code,path):
     return out
 
 def legacy(code):
+    run = OLD/f'build/{code.lower()}-run'
+    info = json.loads((run/'run.json').read_text())
+    provenance = info['provenance']
+    if provenance['poi_config_sha256'] != POI_HASH:
+        raise ValueError(f'Rebuild {code} regional scores with the current POI policy before packaging')
+    marker = DATA/code/'regional-signature'
+    signature = info['signature']
+    if any((DATA/code).glob('*.gz')) and (not marker.exists() or marker.read_text() != signature):
+        raise ValueError(f'Use a fresh {code} pack directory for the rebuilt regional grid')
+    marker.write_text(signature)
     site = OLD/'build/ma-ny-continuous-ui300'
     region = next(r for r in json.loads((site/'manifest.json').read_text())['regions'] if r['id']==code.lower())
     grid = region['grid']
@@ -241,6 +265,10 @@ def stage(code):
         if path.name.lower().startswith('maplibre'): shutil.copy(path,vendor)
     manifest = SITE/'manifest.json'
     doc = json.loads(manifest.read_text()) if manifest.exists() else {'states':{},'packs':{}}
+    # Existing packs merge by maximum, so a new metric cannot lower stale scores.
+    if doc['states'] and doc.get('poi_config_sha256') != POI_HASH:
+        raise ValueError('Use a fresh site directory for changed POI rules')
+    doc['poi_config_sha256'] = POI_HASH
     index = doc['packs']
     added = False
     for path in (DATA/code).glob('*.gz'):
@@ -316,6 +344,8 @@ def verify(origin,code):
 def rollout():
     receipt = Path('build/releases.jsonl')
     released = [json.loads(s)['code'] for s in receipt.read_text().splitlines()] if receipt.exists() else []
+    if released and json.loads((SITE/'manifest.json').read_text()).get('poi_config_sha256') != POI_HASH:
+        raise ValueError('Use a fresh release history and site for changed POI rules')
     queue = [c for c in order() if c not in ('MA','NY')]
     if released!=queue[:len(released)]: raise RuntimeError('Inconsistent deployment history')
     server = ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=str(SITE)))

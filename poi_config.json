@@ -1,6 +1,16 @@
 {
   "description": "POI filter configuration for friendliness index",
+  "site_spacing_m": {
+    "swimming": 35,
+    "miniature_golf": 20,
+    "playground": 30
+  },
+  "garden_sites": {
+    "standalone": ["botanical", "community", "arboretum"],
+    "exclude": ["residential", "private", "landscaping", "flowerbed", "street_side", "adopt-a-plot"]
+  },
   "allow": {
+    "landuse": ["allotments"],
     "shop": ["*"],
     "amenity": [
       "restaurant", "cafe", "bar", "pub", "fast_food", "food_court",

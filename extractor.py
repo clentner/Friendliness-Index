@@ -8,6 +8,7 @@ import pandas as pd
 from pyrosm import OSM
 from shapely.geometry import Point
 from config import BBox
+from pilot.sites import destination_kind, resolve_sites
 
 
 def load_poi_config(config_path: str = "poi_config.json") -> dict:
@@ -38,6 +39,22 @@ def filter_pois(pois: gpd.GeoDataFrame, poi_config: dict) -> gpd.GeoDataFrame:
         col = pois[tag]
         mask &= ~col.isin(values)
 
+    # Only inspect potential site rows in Python. Keep the vectorized path for other POIs.
+    candidates = np.zeros(len(pois), dtype=bool)
+    for key, values in (("leisure", ["garden", "playground", "miniature_golf", "swimming_pool", "sports_centre"]),
+                        ("landuse", ["allotments"])):
+        if key in pois:
+            candidates |= pois[key].isin(values).to_numpy(dtype=bool)
+    sites = {}
+    for i in np.flatnonzero(mask & candidates):
+        row = pois.iloc[i].dropna()
+        kind = destination_kind(row.to_dict(), poi_config)
+        if kind != "other":
+            mask[i] = False
+            if kind and row.get("geometry") is not None and not row.geometry.is_empty:
+                sites[i] = (kind, row.get("name", ""), row.geometry)
+    for i, _ in resolve_sites(sites, poi_config):
+        mask[i] = True
     return pois[mask].copy()
 
 
@@ -98,10 +115,13 @@ def extract_data(pbf_path: str, bbox: BBox, buffer_m: float = 1500.0,
         print(f"Combined walk network: {len(walk_net)} edges")
 
     print("Extracting POIs...")
-    pois = osm.get_pois()
+    poi_config = load_poi_config(poi_config_path)
+    filters = {k: True if v == ["*"] else v for k, v in poi_config["allow"].items()}
+    pois = osm.get_pois(custom_filter=filters,
+                        extra_attributes=["garden:type", "allotments", "access", "foot", "name",
+                                          "sport", "swimming_pool", "fee", "opening_hours", "operator:type"])
     print(f"Raw POIs: {len(pois)}")
 
-    poi_config = load_poi_config(poi_config_path)
     filtered_pois = filter_pois(pois, poi_config)
     print(f"Filtered POIs: {len(filtered_pois)}")
 

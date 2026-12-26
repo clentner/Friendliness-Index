@@ -34,6 +34,56 @@ vertices. It performs one search per snapped destination, including multiple
 destinations at the same vertex. A synthetic regression checks disconnected
 sidewalks, a reachable footbridge and an excessive detour against the old scorer.
 
+### Counting recreation sites
+
+A single playground, miniature golf course or public swimming facility contributes
+one POI even when mapped in pieces. Independent rides, animal exhibits, shops,
+food stands and market stalls remain individual destinations. There is no general
+limit on the number of destinations inside a park, mall or other property.
+
+For leisure=swimming_pool and leisure=sports_centre with sport=swimming,
+require evidence of public use. Accept public or permissive access, a public
+operator, an admission fee, or a named swimming centre with opening hours.
+Explicit private, resident-only and personal pool tags take precedence.
+A name or access=customers alone is insufficient. This can omit public pools
+whose OSM records lack access or operating details.
+
+Group within each category before snapping. Fully contained features belong
+to their enclosing site. Allow for inaccurate outlines when an unnamed part
+is at least 80% inside a boundary at least ten times its area and its
+representative point lies inside. For remaining pieces use short links between
+representative points, shortest first. The site_spacing_m settings are 20 m
+for mini golf, 30 m for playgrounds and 35 m for swimming. Distinct names
+block proximity merging, and the bounding box diagonal of a group in
+Earth-centered coordinates cannot exceed 150 m. Use a named point when
+available, breaking ties by distance to the group center. The spacing rule
+can join adjacent unnamed venues or split widely separated pieces.
+
+### Garden sites
+
+The garden policy in poi_config.json admits named gardens and named allotment
+sites. Unnamed botanical gardens, arboreta and community gardens also qualify.
+Private or inaccessible gardens, individual allotment plots and excluded
+garden types such as residential gardens and landscaping are skipped.
+Independent destinations such as cafes remain eligible inside a site.
+
+Before snapping, the importer keeps one representative point per outer garden
+site. A qualifying boundary absorbs fully covered garden sections and points.
+Adjacent or partially overlapping gardens remain separate. There is no size
+cutoff or entrance inference. An absent parent boundary can leave multiple
+sections. The national node/way importer still omits relation-only sites.
+The MA/NY regional importer also assembles site relation boundaries from
+direct member ways. The Overpass pilot only has centers for relations.
+
+For example, OSM way 29078392 in Boston absorbs community garden sections
+814025980 through 814025984. The resulting site still needs a walk graph
+connection within the normal snap radius.
+
+This policy requires a fresh build. Reindex and rescore MA and NY before
+using their grids. Use fresh state output directories, site packs and release
+history. Old packs merge by maximum, so overlaying a corrected grid would
+preserve inflated scores. Keep the previous deployment separate during QA.
+
 ## Continuous zoom
 
 Every level draws the same walking-access surface. Camera zoom 1 corresponds

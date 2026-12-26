@@ -10,10 +10,11 @@ import gc
 import uuid
 import numpy as np
 import osmium
-from shapely import prepare
+from shapely import prepare, from_wkb
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import polygonize_full, unary_union, transform
 from pilot import metric
+from pilot.sites import destination_kind, resolve_sites, site_geometry
 from pilot.source import TO_METERS, TO_WGS, allowed_poi, permitted, walking, representative
 
 
@@ -143,6 +144,9 @@ def index_sources(root,destination,resume=False,coordinate_backend='paged'):
     db.executescript('''
       CREATE TABLE IF NOT EXISTS vertices(id INTEGER PRIMARY KEY,k TEXT UNIQUE,x REAL,y REAL,rank TEXT);
       CREATE TABLE IF NOT EXISTS raw_edges(u TEXT,v TEXT,length REAL,PRIMARY KEY(u,v)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS sites(k TEXT PRIMARY KEY,kind TEXT,name TEXT,geometry BLOB) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS site_relations(id INTEGER PRIMARY KEY,kind TEXT,name TEXT,members TEXT);
+      CREATE TABLE IF NOT EXISTS site_lines(id INTEGER PRIMARY KEY,geometry BLOB);
       CREATE TABLE IF NOT EXISTS pois(k TEXT PRIMARY KEY,x REAL,y REAL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS ways(id INTEGER PRIMARY KEY,version INTEGER);
       CREATE TABLE IF NOT EXISTS relations(id INTEGER PRIMARY KEY,version INTEGER,members TEXT,poi INTEGER);
@@ -158,8 +162,12 @@ def index_sources(root,destination,resume=False,coordinate_backend='paged'):
     class Relations(osmium.SimpleHandler):
         def relation(self,r):
             tags=dict(r.tags)
+            kind = destination_kind(tags,config) if permitted(tags) else None
+            if kind and kind != 'other':
+                parts = [(m.ref, m.role) for m in r.members if m.type == 'w']
+                db.execute('INSERT OR IGNORE INTO site_relations VALUES(?,?,?,?)', (r.id,kind,tags.get('name',''),json.dumps(parts)))
             db.execute('INSERT OR IGNORE INTO relations VALUES(?,?,?,?)',
-                       (r.id,r.version,json.dumps([(m.type,m.ref) for m in r.members]),int(bool(allowed_poi(tags,config) and permitted(tags)))))
+                       (r.id,r.version,json.dumps([(m.type,m.ref) for m in r.members]),int(bool(kind))))
     h=Relations()
     for r in records:
         key='relations:'+r['path']
@@ -190,6 +198,12 @@ def index_sources(root,destination,resume=False,coordinate_backend='paged'):
     for rid,(_,ispoi) in relations.items():
         if ispoi:add_members(rid)
     needed_nodes={int(k[1:]) for k in needed if k.startswith('n')}
+    # Keep containment geometry across PBF boundaries and resumed imports.
+    site_relations = {rid: (kind,name,json.loads(parts)) for rid,kind,name,parts in db.execute('SELECT * FROM site_relations')}
+    site_members = {wid for _,_,parts in site_relations.values() for wid,role in parts}
+    def store_site(key, kind, name, geometry):
+        db.execute('INSERT OR IGNORE INTO sites VALUES(?,?,?,?)', (key,kind,name,geometry.wkb))
+
     def store_poi(key,xy):
         if xy is not None and support.intersects(Point(*xy)):
             db.execute('INSERT OR IGNORE INTO pois VALUES(?,?,?)',(key,*xy))
@@ -204,8 +218,12 @@ def index_sources(root,destination,resume=False,coordinate_backend='paged'):
             key=f'n{n.id}'
             if key in needed:
                 db.execute('INSERT OR IGNORE INTO member_bounds VALUES(?,?,?,?,?)',(key,n.location.lon,n.location.lat,n.location.lon,n.location.lat))
-            if allowed_poi(tags,config) and permitted(tags):
-                store_poi(key,TO_METERS.transform(n.location.lon,n.location.lat))
+            kind = destination_kind(tags,config) if permitted(tags) else None
+            if kind:
+                if kind != 'other':
+                    store_site(key, kind, tags.get('name',''), Point(n.location.lon,n.location.lat))
+                else:
+                    store_poi(key,TO_METERS.transform(n.location.lon,n.location.lat))
         def way(self,w):
             self.seen_ways+=1
             if self.seen_ways%100000==0:
@@ -214,9 +232,9 @@ def index_sources(root,destination,resume=False,coordinate_backend='paged'):
                                   'location_cache':locations.stats() if coordinate_backend=='paged' else None,
                                   'seconds':round(time.monotonic()-started,1)}),flush=True)
             tags=dict(w.tags);key=f'w{w.id}'
-            ispoi=allowed_poi(tags,config) and permitted(tags)
+            kind = destination_kind(tags,config) if permitted(tags) else None
             iswalk=walking(tags)
-            if not (ispoi or iswalk or key in needed):return
+            if not (kind or iswalk or key in needed):return
             old=db.execute('SELECT version FROM ways WHERE id=?',(w.id,)).fetchone()
             if old:
                 if old[0]!=w.version:raise ValueError('Conflicting OSM versions across source extracts')
@@ -229,12 +247,17 @@ def index_sources(root,destination,resume=False,coordinate_backend='paged'):
                 if any(not n.location.valid() for n in w.nodes):raise ValueError(f'Incomplete way geometry: {w.id}')
                 lon=np.array([n.lon for n in w.nodes]);lat=np.array([n.lat for n in w.nodes])
             if not len(lon):return
+            if w.id in site_members and len(lon) >= 2:
+                line = LineString(np.column_stack([lon,lat]))
+                db.execute('INSERT OR IGNORE INTO site_lines VALUES(?,?)', (w.id,line.wkb))
             if key in needed:
                 db.execute('INSERT OR IGNORE INTO member_bounds VALUES(?,?,?,?,?)',(key,float(lon.min()),float(lat.min()),float(lon.max()),float(lat.max())))
             x,y=TO_METERS.transform(lon,lat);xy=np.column_stack([x,y])
             if not support.intersects(box(float(x.min()),float(y.min()),float(x.max()),float(y.max()))):return
             db.execute('INSERT INTO ways VALUES(?,?)',(w.id,w.version))
-            if ispoi:
+            if kind and kind != 'other':
+                store_site(key, kind, tags.get('name',''), site_geometry(np.column_stack([lon,lat])))
+            elif kind:
                 store_poi(key,representative({'type':'way','geometry':[{'lon':a,'lat':b} for a,b in zip(lon,lat)]}))
             if not iswalk:return
             for i,(a,b) in enumerate(zip(refs,refs[1:])):
@@ -310,7 +333,24 @@ def index_sources(root,destination,resume=False,coordinate_backend='paged'):
         if ispoi:
             bounds=relation_bounds(rid)
             if bounds is None:unresolved.append(rid);continue
-            w,s,e,n=bounds;store_poi(f'r{rid}',TO_METERS.transform((w+e)/2,(s+n)/2))
+            w,s,e,n=bounds
+            if rid in site_relations:
+                rings = [[], []]
+                kind, name, members = site_relations[rid]
+                for wid, role in members:
+                    row = db.execute('SELECT geometry FROM site_lines WHERE id=?',(wid,)).fetchone()
+                    if row:
+                        rings[role == 'inner'].append(from_wkb(row[0]))
+                outer, holes = [unary_union(polygonize_full(lines)[0]) for lines in rings]
+                geometry = outer.difference(holes)
+                if geometry.is_empty:
+                    geometry = Point((w+e)/2,(s+n)/2)
+                store_site(f'r{rid}',kind,name,geometry)
+            else:
+                store_poi(f'r{rid}',TO_METERS.transform((w+e)/2,(s+n)/2))
+    sites = {k: (kind,name,from_wkb(blob)) for k,kind,name,blob in db.execute('SELECT * FROM sites')}
+    for key, xy in resolve_sites(sites, config):
+        store_poi(key,TO_METERS.transform(*xy))
     # Missing far-away relation members are common in state extracts. They are
     # retained as an explicit release gate instead of silently dropped.
     db.executescript('''
