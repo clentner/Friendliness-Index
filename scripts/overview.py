@@ -1,5 +1,6 @@
 """Continuous walking-access pyramid. Values use the detail grid's log scale."""
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 
 import numpy as np
 from scipy.ndimage import map_coordinates, maximum_filter, uniform_filter
@@ -134,17 +135,28 @@ def emphasize_core(grid, z):
     return out
 
 
-def write_intermediate(levels, z, write):
+def write_intermediate(levels, z, write, cache=None):
     """Use unmodified neighbors for the margin of each independent plane."""
     for x, y in levels[0]:
+        key = f'{z-3}/{x}/{y}'
+        inputs = [groups[x, y] if z-offset < 5 else padded(groups, x, y)
+                  for offset, groups in enumerate(levels)]
+        if cache is not None:
+            # Include edges and corners. A change across a state or pack
+            # boundary can change a neighbor's color without changing its data.
+            signature = tuple(sha256(grid).digest() for grid in inputs)
+            if cache.get(key) == signature:
+                continue
         planes = []
-        for offset, groups in enumerate(levels):
+        for offset, source in enumerate(inputs):
             if z-offset < 5:
-                planes.append(groups[x, y])
+                planes.append(source)
             else:
-                grid = emphasize_core(padded(groups, x, y), z-offset)
+                grid = emphasize_core(source, z-offset)
                 planes.append(grid[HALO:-HALO, HALO:-HALO])
-        write(f'{z-3}/{x}/{y}', pack(*planes))
+        write(key, pack(*planes))
+        if cache is not None:
+            cache[key] = signature
 
 
 def overview_pack(grid):
@@ -155,16 +167,25 @@ def pack(*levels):
     return np.concatenate([level.ravel() for level in levels])
 
 
-def build_overviews(index, read, write):
-    """Store three independent resolutions together in each overview pack."""
+def build_overviews(index, read, write, cache=None):
+    """Store three independent resolutions together in each overview pack.
+
+    During a rolling refresh, supply the previous index and reuse one cache
+    for consecutive successful builds. A new process always rebuilds in full.
+    """
     detail = [(key, name) for key, name in index.items() if key.startswith('9/')]
     means, peaks = {}, {}
 
     def reduce_detail(item):
         key, name = item
         _, x, y = map(int, key.split('/'))
+        if cache is not None and key in cache and cache[key][0] == name:
+            return x, y, *cache[key][1:]
         grid = read(name)
-        return x, y, area_mean(grid, 8), pool(grid, 16)
+        mean, peak = area_mean(grid, 8), pool(grid, 16)
+        if cache is not None:
+            cache[key] = name, mean, peak
+        return x, y, mean, peak
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         for x, y, mean, peak in executor.map(reduce_detail, detail):
@@ -174,14 +195,21 @@ def build_overviews(index, read, write):
     cores, local, country = {}, {}, {}
     streets, districts = {}, {}
     for (x, y), grid in means.items():
-        z8, z7, z6 = neighborhoods(padded(means, x, y), y*len(grid))
+        source = padded(means, x, y)
+        if cache is None:
+            z8, z7, z6 = neighborhoods(source, y*len(grid))
+        else:
+            signature = sha256(source).digest()
+            if (x, y) not in cache or cache[x, y][0] != signature:
+                cache[x, y] = signature, tuple(neighborhoods(source, y*len(grid)))
+            z8, z7, z6 = cache[x, y][1]
         peak = peaks.pop((x, y))
         streets[x, y] = with_detail(z8, peak)
         districts[x, y] = with_detail(z7, pool(peak, 2))
         insert(cores, x, y, z6)
         insert(local, x, y, pool(peak, 4))
 
-    write_intermediate((means, streets, districts), 9, write)
+    write_intermediate((means, streets, districts), 9, write, cache)
     del means, streets, districts
 
     # Reduce before emphasizing. Even a very strong center cannot expand
@@ -191,7 +219,7 @@ def build_overviews(index, read, write):
         grid = regional(cores, local[x, y], x, y)
         regions[x, y], metros[x, y], states[x, y] = grid, pool(grid, 2), pool(grid, 4)
         insert(country, x, y, pool(grid, 8))
-    write_intermediate((regions, metros, states), 6, write)
+    write_intermediate((regions, metros, states), 6, write, cache)
 
     for (x, y), grid in country.items():
         write(f'0/{x}/{y}', overview_pack(grid))

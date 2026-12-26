@@ -107,7 +107,15 @@ def extract(code, source, *, road_cache=None):
     places.extend(xy for _, xy in resolve_sites(sites, CONFIG))
     np.save(root/'pois',np.column_stack(project(*np.asarray(places).reshape(-1, 2).T)))
     print(code,len(places),'destinations',flush=True)
-    marker.write_text(stamp)
+    write_marker(marker, stamp)
+
+def write_marker(path, text):
+    tmp = path.with_suffix('.tmp')
+    with tmp.open('w') as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    tmp.replace(path)
 
 def source(code):
     name = STATES[code][0].lower().replace(' ','-')
@@ -243,7 +251,8 @@ def score_state(code, workers=1):
     version = 'detail-v2 ' + (root/'done').read_text()
     if (stamp.exists() and stamp.read_text()!=version) or (not stamp.exists() and any(root.glob('*.gz'))):
         raise ValueError(f'Use a fresh {code} directory for uncapped scores')
-    stamp.write_text(version)
+    if not stamp.exists():
+        write_marker(stamp, version)
     def work(path):
         dest = path.with_suffix('.gz')
         if dest.exists():
@@ -350,22 +359,30 @@ def stage_states(codes,doc,*,baseline=None):
     doc['home'] = shapely.total_bounds(mainland).tolist() if mainland else doc['bbox']
     return finish_site(doc)
 
-def finish_site(doc):
+def finish_site(doc, *, cache=None):
     """Also usable on an existing national build without re-scoring states."""
     folder = SITE/'datasets'
     manifest = SITE/'manifest.json'
     index = {key: name for key, name in doc['packs'].items() if key.startswith('9/')}
+    if cache is not None:
+        # Only keep overview packs that still have detail underneath them.
+        for key in list(index):
+            _, x, y = map(int, key.split('/'))
+            for z in (6, 3):
+                parent = f'{z}/{x >> (9-z)}/{y >> (9-z)}'
+                if parent in doc['packs']:
+                    index[parent] = doc['packs'][parent]
+                else:
+                    cache.pop(parent, None)
     build_overviews(index, lambda name: unpack(folder/name),
-                    lambda key, grid: publish_pack(index, key, grid))
+                    lambda key, grid: publish_pack(index, key, grid), cache)
     doc['packs'] = index
     doc['aggregation'] = 'area-v1'
     doc.pop('cores', None)
     for path in Path('web/national').glob('*'): shutil.copy(path,SITE)
     shutil.copy('web/style.css',SITE)
     shutil.copy('deploy/_headers',SITE)
-    tmp = manifest.with_suffix('.tmp')
-    tmp.write_text(json.dumps(doc,separators=(',',':')))
-    tmp.replace(manifest)
+    write_marker(manifest, json.dumps(doc,separators=(',',':')))
     active = set(doc['packs'].values())
     for path in folder.glob('*.bin'):
         if path.name not in active: path.unlink()

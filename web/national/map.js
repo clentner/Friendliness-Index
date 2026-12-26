@@ -45,12 +45,16 @@ maplibregl.addProtocol('walk',async ({url},{signal})=>{
   const {buffer}=await request(z,x*256,y*256,false,signal);
   return {data:new Uint8Array(buffer)};
 });
-async function score(lon,lat){
+async function block(lon,lat){
   const x=((lon+180)%360+360)%360/360*2**20;
   const y=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*2**19;
   const {value,score}=await request(12,x,y,true);
-  if(score!==undefined)return score;
-  return value ? Math.expm1((value-1)*Math.log(31)/254) : null;
+  // A shared border pack can contain both old capped and new exact samples.
+  return {capped:value===255 && score===undefined,
+          score:score ?? (value ? Math.expm1((value-1)*Math.log(31)/254) : null)};
+}
+async function score(lon,lat){
+  return (await block(lon,lat)).score;
 }
 const sources=offline?{}:{base:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19}};
 const layers=[{id:'background',type:'background',paint:{'background-color':'#e9efed'}}];
@@ -108,6 +112,8 @@ map.on('load',()=>{
 
   const select=$('state');
   if(manifest.highScores)$('limits').textContent='At street level, red deepens through 40, turns magenta at 50 and fades to pale pink at 100. Tap a block to see its score, even above 100.';
+  if(manifest.refreshed && manifest.refreshed.length<Object.keys(manifest.states).length)
+    $('limits').textContent+=' During the update, older blocks still show 30+ at their upper limit.';
   if(Object.keys(manifest.states).length<48)select.options[0].textContent='All states';
   for(const [code,[name]] of Object.entries(manifest.states).sort((a,b)=>a[1][0].localeCompare(b[1][0])))
     select.add(new Option(name,code));
@@ -147,8 +153,8 @@ map.on('load',()=>{
         button.onclick=()=>map.easeTo({center:lngLat,zoom:zoom<8?zoom+3:13,duration:550});
         label.append(button);
       }else{
-        const v=await score(lngLat.lng,lngLat.lat);
-        label.textContent=v===null?'No walking score here':('Walking score ≈ '+(!manifest.highScores && v>=29.99?'30+':v.toFixed(2)));
+        const {score:v,capped}=await block(lngLat.lng,lngLat.lat);
+        label.textContent=v===null?'No walking score here':('Walking score ≈ '+(capped?'30+':v.toFixed(2)));
       }
     } catch { label.textContent='Score unavailable. Tap to retry.'; }
   });

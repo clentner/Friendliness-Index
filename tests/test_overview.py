@@ -8,6 +8,23 @@ from scripts.overview import (RED_LIMIT, WORLD, area_mean, emphasize_core, neigh
 
 
 class Overview(unittest.TestCase):
+    def test_cached_write_checks_neighbor_halo_and_skips_unchanged_packs(self):
+        levels = [{(x, 0): np.full((n, n), 125, 'u1') for x in range(3)}
+                  for n in (64,32,16)]
+        cache, out = {}, {}
+        write_intermediate(levels, 9, out.__setitem__, cache)
+        self.assertEqual(len(out), 3)
+        out.clear()
+        write_intermediate(levels, 9, out.__setitem__, cache)
+        self.assertFalse(out)
+        levels[0][0,0][20,-1] = 250
+        write_intermediate(levels, 9, out.__setitem__, cache)
+        self.assertEqual(set(out), {'6/0/0','6/1/0'})
+        full = {}
+        write_intermediate(levels, 9, full.__setitem__)
+        for key in out:
+            np.testing.assert_array_equal(out[key], full[key])
+
     def test_detail_mean_preserves_missing_and_zero(self):
         grid = np.zeros((16, 16), 'u1')
         grid[0, 0] = 255

@@ -291,6 +291,33 @@ authority for present coverage. The pre-expansion deployment is
 [available here](https://b60a08f4.friendliness-index.pages.dev).
 
 
+## Replacing a complete national release
+
+For a refresh, keep the last full worktree with its `data/STATE/*.gz` and
+`build/us` intact. Use a separate worktree for the new scores. The previous
+deployment stays available while each new state replaces its contribution,
+including in shared packs. The first release switches all overview levels
+and the viewer together. The live manifest lists updated codes in
+`refreshed`. Older samples that were capped still display 30+ on tap.
+
+    python -u -m scripts.refresh PATH_TO_PREVIOUS_WORKTREE
+    python -u -m scripts.refresh PATH_TO_PREVIOUS_WORKTREE --deploy
+
+The first command only tests the next state locally. The second requires
+`FI_WRANGLER` and runs through all 50 states plus DC. Set `PYTHONPATH` to the
+repository root. Reuse a highway cache only with identical graph rules and
+the same source file. Destinations and scores use the new POI policy.
+Completed preview states with matching version stamps can be reused.
+
+Keep `data` and `build/refresh` in place. Repeat the deployment command
+after an interruption. Each verified release has a separate atomic
+`build/refresh/STATE.json` receipt containing the full published manifest.
+On restart the process rebuilds the next release from the original baseline
+and completed state grids. It checks production against the prior and
+intended manifests, skips the upload if already live, and runs live browser
+checks before recording success. An unexpected live manifest stops the run.
+After the last receipt the phone-sized regression checks all 51 scores.
+
 ## Completed rollout
 
 All 48 contiguous states and DC are available in the [final deployment](https://fa069139.friendliness-index.pages.dev).

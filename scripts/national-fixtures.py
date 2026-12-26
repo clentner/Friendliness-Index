@@ -1,7 +1,10 @@
 """Generate an unsaturated walking-score fixture inside each published state."""
+import sys
+from pathlib import Path
 from scripts.national import DATA, SITE, STATES, unpack, geographic, json, np, shapely
 
-manifest = json.loads((SITE/'manifest.json').read_text())
+site = Path(sys.argv[1]) if len(sys.argv)>1 else SITE
+manifest = json.loads((site/'manifest.json').read_text())
 fixtures = {}
 for code in manifest['states']:
     for path in sorted((DATA/code).glob('*.gz'), key=lambda p:p.stat().st_size, reverse=True):
