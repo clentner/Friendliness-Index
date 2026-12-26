@@ -11,7 +11,7 @@ if(manifest.aggregation!=='area-v1'){
   report('Map data needs updating. Please reload.');
   throw Error('Expected area-v1 score packs');
 }
-const worker=new Worker('tiles.js?v=8');
+const worker=new Worker('tiles.js?v=9');
 const requests=new Map();
 let sequence=0;
 worker.onmessage=({data})=>{
@@ -48,7 +48,8 @@ maplibregl.addProtocol('walk',async ({url},{signal})=>{
 async function score(lon,lat){
   const x=((lon+180)%360+360)%360/360*2**20;
   const y=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)*2**19;
-  const {value}=await request(12,x,y,true);
+  const {value,score}=await request(12,x,y,true);
+  if(score!==undefined)return score;
   return value ? Math.expm1((value-1)*Math.log(31)/254) : null;
 }
 const sources=offline?{}:{base:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19}};
@@ -84,7 +85,7 @@ function addSurface(){
 }
 
 async function areaAccess({lng,lat},zoom){
-  const x=(lng+180)/360;
+  const x=((lng+180)%360+360)%360/360;
   const y=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2;
   const z=Math.floor(zoom)+1, fraction=zoom+1-z;
   const read=async level=>{
@@ -106,6 +107,8 @@ map.on('load',()=>{
     'line-opacity':['interpolate',['linear'],['zoom'],4,.4,8,1]}});
 
   const select=$('state');
+  if(manifest.highScores)$('limits').textContent='At street level, hot pink lightens as scores rise from 30 to 100. Tap a block to see its score, even above 100.';
+  if(Object.keys(manifest.states).length<48)select.options[0].textContent='All states';
   for(const [code,[name]] of Object.entries(manifest.states).sort((a,b)=>a[1][0].localeCompare(b[1][0])))
     select.add(new Option(name,code));
   const fit=()=>map.fitBounds(views[select.value]||manifest.states[select.value]?.[1]||home,{padding,duration:400});
@@ -119,6 +122,7 @@ map.on('load',()=>{
   };
   function updateKey(){
     const zoom=map.getZoom();
+    if(manifest.highScores)$('key').style.setProperty('--peak',zoom>8?'#ffbddc':'#ff00ad');
     const label=zoom<5?'Metro access':zoom<8?'Neighborhood access':zoom<11?'Local access':'Walking score';
     if($('measure').textContent!==label)$('measure').textContent=label;
   }
@@ -142,7 +146,7 @@ map.on('load',()=>{
         label.append(button);
       }else{
         const v=await score(lngLat.lng,lngLat.lat);
-        label.textContent=v===null?'No walking score here':('Walking score ≈ '+(v>=29.99?'30+':v.toFixed(2)));
+        label.textContent=v===null?'No walking score here':('Walking score ≈ '+(!manifest.highScores && v>=29.99?'30+':v.toFixed(2)));
       }
     } catch { label.textContent='Score unavailable. Tap to retry.'; }
   });

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Walking access · Four-state comparison</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:flex;flex-direction:column;height:100dvh;font:14px system-ui,sans-serif;background:#fafbf8;color:#193c35}
+header,footer,nav{display:flex;align-items:center;gap:10px}
+header,footer{padding:13px 20px;justify-content:space-between}
+h1{font-size:18px;margin:0;letter-spacing:-.45px}
+select,button{font:inherit;font-weight:550;border-radius:6px;padding:8px 10px;border:0;color:inherit;background:#e4efea;cursor:pointer}
+button[aria-pressed=true]{background:#174b41;color:white}
+select{max-width:220px}a{color:inherit;font-weight:600}
+main{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:2px;min-height:0;background:white}
+section{position:relative;overflow:hidden}
+iframe{width:100%;height:100%;border:none}
+h2{display:flex;align-items:center;gap:10px;position:absolute;top:12px;left:12px;margin:0;font-size:14px;background:#fffdf8f5;padding:9px 13px;border-radius:7px;box-shadow:0 1px 9px #172c3026;pointer-events:none}
+section+section h2{background:#174b41f5;color:white}
+output{font-variant-numeric:tabular-nums;font-weight:600;min-width:4.5em}
+section output{border-left:1px solid #90a89e;padding-left:10px}
+input{flex:1;accent-color:#174b41;min-width:70px}
+#note{font-size:13px;padding:0 20px 12px;color:#47625c}
+@media(max-width:1060px){h1{display:none}nav{gap:5px}button,select{padding:6px;font-size:12px}header,footer{padding:9px 10px}}
+@media(max-width:760px){header,footer{flex-wrap:wrap;gap:6px}nav{width:100%;justify-content:center;flex-wrap:wrap}header nav{order:3}main{grid-template-columns:1fr;grid-template-rows:1fr 1fr}body,h2{font-size:12px}h2{padding:6px 8px;top:6px;left:6px}#note{padding:0 10px 6px;font-size:11px}}
+</style>
+<header><h1>Walking access</h1>
+<nav id="places" aria-label="Featured views"></nav>
+<select id="place" aria-label="Location"></select><a href="states/">Full map ↗</a></header>
+<main>
+<section><iframe title="Previous scores"></iframe><h2>Previous <output>—</output></h2></section>
+<section><iframe title="Updated scores"></iframe><h2>Updated <output>—</output></h2></section>
+</main>
+<footer><nav id="levels" aria-label="Zoom presets"></nav><input type="range" min="2" max="16" step=".05" aria-label="Zoom both maps"><output id="zoom"></output><button id="reset">Recenter</button></footer>
+<div id="note">Loading the two maps…</div>
+<script>
+const views={
+ ny:['New York City',-73.991,40.731,10],
+ fenway:['Fenway gardens, MA',-71.09324,42.34532,13],
+ austin:['Austin, TX',-97.742,30.268,10],
+ houston:['Houston, TX',-95.37,29.755,10],
+ gardens:['Garden cluster, KS',-94.69254,38.99464,13],
+ boston:['Boston, MA',-71.064,42.356,10],
+ peak:['NYC peak',-73.99721146,40.71798927,12],
+ newyork:['New York State',-75.2,42.85,5.5],
+ mass:['Massachusetts',-71.8,42.2,6.55],
+ texas:['Austin & Houston',-96.62,30.04,5.35],
+ dallas:['Dallas, TX',-96.797,32.798,10],
+ museum:['Houston detail',-95.40939,29.72264,13],
+ wichita:['Wichita, KS',-97.337,37.686,10],
+ lawrence:['Lawrence, KS',-95.236187,38.968352,12],
+ manhattan:['Manhattan, KS',-96.59042,39.20353,12],
+ kc:['Kansas City, KS',-94.645,39.110,9],
+ kansas:['Kansas',-98.3,38.5,5.6],
+ all:['All four states',-85,36.5,3]
+};
+const $=id=>document.getElementById(id), place=$('place'), slider=document.querySelector('input');
+const params=new URLSearchParams(location.search);
+const outputs=[...document.querySelectorAll('section output')];
+const button=(group,label,onClick)=>{
+ const b=document.createElement('button');b.textContent=label;b.onclick=onClick;$(group).append(b);return b;
+};
+let maps=[],syncing=false,version=0;
+const shortcuts={ny:'NYC',fenway:'Fenway',austin:'Austin',houston:'Houston',gardens:'Kansas gardens'};
+for(const [key,[name]] of Object.entries(views))place.add(new Option(name,key));
+for(const [key,name] of Object.entries(shortcuts))button('places',name,()=>choose(key)).dataset.key=key;
+for(const z of [4,5.35,5.8,6,8,10,11,13])button('levels',z,()=>jump(z)).dataset.z=z;
+function status(z){
+ slider.value=z;
+ $('zoom').value='z '+z.toFixed(2);
+ for(const b of document.querySelectorAll('[data-z]'))b.setAttribute('aria-pressed',Math.abs(+b.dataset.z-z)<.01);
+ for(const b of document.querySelectorAll('[data-key]'))b.setAttribute('aria-pressed',b.dataset.key===place.value);
+ history.replaceState(null,'','?view='+place.value+'&z='+slider.value);
+}
+function jump(z,center){
+ status(z);
+ syncing=true;
+ for(const map of maps)map.jumpTo({zoom:z,...(center?{center}:{})});
+ syncing=false;
+ if(maps.length)inspect(maps[0].getCenter());
+}
+function choose(key,zoom){
+ place.value=key;
+ const [,lng,lat,z]=views[key];
+ const note={
+  gardens:'Many individual garden features used to light up these blocks. The updated rules exclude unnamed plots and count qualifying gardens once.',
+  fenway:'Fenway Victory Gardens now counts as one site. Massachusetts also uses a newer extract and shorter connections to the street network.',
+  peak:'The updated map shades scores up to 100. Tap a block to read its score even above that limit.',
+  kc:'This preview covers Kansas. The Missouri side of Kansas City lies outside the sample.'
+ };
+ $('note').textContent=(note[key] || 'Both panels cover MA, NY, TX and KS. New York and Massachusetts also changed street snapping and source dates.')+' Scores follow the pointer or map center.';
+ jump(zoom||z,[lng,lat]);
+}
+async function inspect(point){
+ const token=++version;
+ const z=maps[0].getZoom();
+ for(const [i,frame] of [...document.querySelectorAll('iframe')].entries()){
+  const qa=frame.contentWindow.qa;
+  const value=await (z<11 ? qa.areaAccess(point,z) : qa.score(point.lng,point.lat));
+  if(token!==version)return;
+  outputs[i].value=value==null?'—':z<11?value+'/100':!i&&value>=29.99?'30+':value.toFixed(2);
+ }
+}
+async function start(){
+ maps=await Promise.all([...document.querySelectorAll('iframe')].map(async(frame,i)=>{
+  await new Promise(resolve=>{frame.onload=resolve;frame.src=(i?'states/':'states-before/')+'?offline=1'});
+  while(!frame.contentWindow.qa)await new Promise(r=>setTimeout(r,40));
+  const doc=frame.contentDocument,style=doc.createElement('style');
+  style.textContent='.map-controls,.maplibregl-ctrl-top-right{display:none}#key{bottom:32px;left:8px;font-size:11px}@media(max-height:350px){#key{display:none}}';
+  doc.head.append(style);
+  return frame.contentWindow.qa.map;
+ }));
+ for(const [i,m] of maps.entries()){
+  m.touchZoomRotate.disableRotation();m.dragRotate.disable();
+  m.on('move',()=>{
+   if(syncing)return;
+   syncing=true;
+   maps[1-i].jumpTo({center:m.getCenter(),zoom:m.getZoom()});
+   syncing=false;status(m.getZoom());
+  });
+  m.on('moveend',()=>{if(!syncing)inspect(m.getCenter())});
+  m.on('mousemove',e=>{if(!m.isMoving())inspect(e.lngLat)});
+  m.on('mouseout',()=>inspect(m.getCenter()));
+  m.on('click',e=>inspect(e.lngLat));
+ }
+ choose(Object.hasOwn(views,params.get('view'))?params.get('view'):'ny',Number(params.get('z')));
+}
+place.onchange=()=>choose(place.value);
+slider.oninput=()=>jump(Number(slider.value));
+$('reset').onclick=()=>choose(place.value,+slider.value);
+start().catch(e=>{$('note').textContent=e.message});
+</script>
+</html>

@@ -28,11 +28,27 @@ async function readGrid(name,version) {
   if (!response.ok || response.headers.get('content-type')?.includes('text/html'))
     throw Error('Score file unavailable');
   const stream = response.body.pipeThrough(new DecompressionStream('gzip'));
-  const grid = new Uint8Array(await new Response(stream).arrayBuffer());
-  if (grid.length !== 2048**2 && grid.length !== 2048**2+1024**2+512**2)
-    throw Error('Incomplete score grid');
+  const grid=decodeGrid(await new Response(stream).arrayBuffer());
   cache.set(name,grid);
   if (cache.size > 6) cache.delete(cache.keys().next().value);
+  return grid;
+}
+function decodeGrid(buffer){
+  const size=2048**2;
+  if(buffer.byteLength===size || buffer.byteLength===size+1024**2+512**2)
+    return new Uint8Array(buffer);
+  const view=new DataView(buffer);
+  // FI01 follows a standard detail plane. Each pair holds a pixel index
+  // and its original float score, including values above the visual limit.
+  if(buffer.byteLength<size+12 || view.getUint32(size)!==0x46493031 ||
+     (buffer.byteLength-size-4)%8)throw Error('Incomplete score grid');
+  const grid=new Uint8Array(buffer,0,size);
+  grid.high=new Map();
+  for(let offset=size+4;offset<buffer.byteLength;offset+=8){
+    const index=view.getUint32(offset,true), score=view.getFloat32(offset+4,true);
+    if(grid[index]!==255 || !Number.isFinite(score) || score<0)throw Error('Invalid score');
+    grid.high.set(index,score);
+  }
   return grid;
 }
 function get(name) {
@@ -61,7 +77,7 @@ function intensity(v,z){
   return Math.round(v+warm*(v-171)*(255-v)/84);
 }
 function makePalette(z){
-  const palette=new Uint8ClampedArray(1024);
+  const palette=new Uint8ClampedArray(4*512);
   // Use the stored value here. Contrast can push very different scores
   // to the same red. Narrow the hottest band as we approach single blocks.
   const redLimit=z<=9 ? 229 : z===10 ? 242 : 248;
@@ -75,9 +91,24 @@ function makePalette(z){
     for(let c=0;c<3;c++)palette[4*raw+c]=colors[i][c]*(1-t+i)+colors[i+1][c]*(t-i);
     palette[4*raw+3]=v===1 ? 128 : z<=7 ? 204+v*.25 : 215;
   }
+  for(let i=1;i<=256;i++){
+    const p=i/256;
+    palette.set([255,189*p,173+47*p,215],4*(255+i));
+  }
   return new Uint32Array(palette.buffer);
 }
 const palettes=Array.from({length:13},(_,z)=>makePalette(z));
+function detailValue(grid,index){
+  const v=grid[index];
+  if(v!==255 || !grid.high)return v;
+  const score=grid.high.get(index);
+  return score>30 ? 1+254*Math.log1p(score)/Math.log(31) : v;
+}
+function colorIndex(value){
+  if(value<=255)return value;
+  const fraction=(value-255)*Math.log(31)/(254*Math.log(101/31));
+  return 255+Math.round(256*Math.min(1,fraction));
+}
 const canceled=new Set(), active=new Set();
 function sample(grid,x,y,z,step){
   if(!grid)return 0;
@@ -86,13 +117,15 @@ function sample(grid,x,y,z,step){
     const offset=step===1?0:step===2?2048**2:2048**2+1024**2;
     return grid[offset+(y/step)*(2048/step)+x/step];
   }
-  if(step===1)return grid[y*2048+x];
+  if(step===1)return detailValue(grid,y*2048+x);
   let total=0,valid=false;
   for(let j=0;j<step;j++)for(let i=0;i<step;i++){
-    const v=grid[(y+j)*2048+x+i];
+    const v=detailValue(grid,(y+j)*2048+x+i);
     if(v){total+=v-1;valid=true;}
   }
-  return valid?1+Math.round(total/(step*step)):0;
+  if(!valid)return 0;
+  const mean=1+total/(step*step);
+  return mean>255 ? mean : Math.round(mean);
 }
 
 onmessage=async ({data:{id,name,x,y,z,step,cancel,point}}) => {
@@ -103,7 +136,9 @@ onmessage=async ({data:{id,name,x,y,z,step,cancel,point}}) => {
     if (canceled.delete(id)) return;
     if(grid && (z<=9)!==(grid.length>2048**2))throw Error('Wrong score format');
     if (point) {
-      postMessage({id,value:intensity(sample(grid,x,y,z,step),z)});
+      const value=Math.min(255,sample(grid,x,y,z,step));
+      const score=z===12 ? grid?.high?.get(y*2048+x) : undefined;
+      postMessage({id,value:intensity(value,z),score});
       return;
     }
     const canvas=new OffscreenCanvas(256,256), ctx=canvas.getContext('2d');
@@ -113,7 +148,7 @@ onmessage=async ({data:{id,name,x,y,z,step,cancel,point}}) => {
       const colors=palettes[z];
       for (let r=0;r<256;r++) for(let c=0;c<256;c++) {
         const v=sample(grid,x+c*step,y+r*step,z,step);
-        dest[r*256+c]=colors[v];
+        dest[r*256+c]=colors[colorIndex(v)];
       }
       ctx.putImageData(image,0,0);
     }

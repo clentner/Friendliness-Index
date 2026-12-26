@@ -16,8 +16,8 @@ IDs determine connections, so roads that cross at different levels do not
 connect unless they share a node. Motorways and motorway links are excluded.
 A query cannot reach a disconnected destination just because it is close.
 
-The original MA/NY grids are sampled at Web Mercator pixel centers. New states
-use the same destination rules in poi_config.json on accessible nodes and ways,
+The national scorer now runs directly on all states, including MA and NY.
+It uses the same destination rules in poi_config.json on accessible nodes and ways,
 with a way represented by its mean vertex position. Relation-only destinations
 are omitted. The graph is subdivided at most every 20 m. A destination snaps
 within 35 m, and a pixel center within 32 m. These short connectors approximate
@@ -79,8 +79,7 @@ For example, OSM way 29078392 in Boston absorbs community garden sections
 814025980 through 814025984. The resulting site still needs a walk graph
 connection within the normal snap radius.
 
-This policy requires a fresh build. Reindex and rescore MA and NY before
-using their grids. Use fresh state output directories, site packs and release
+This policy requires a fresh build. Use fresh state output directories, site packs and release
 history. Old packs merge by maximum, so overlaying a corrected grid would
 preserve inflated scores. Keep the previous deployment separate during QA.
 
@@ -90,7 +89,7 @@ Every level draws the same walking-access surface. Camera zoom 1 corresponds
 to 256 px tile zoom 2. Two neighboring resolutions blend as the camera moves.
 Tapping an overview reports an approximate 0–100 position on the color ramp
 for that zoom. Compare places at the same zoom. From camera zoom 11 onward,
-taps report the original 0–30+ walking score.
+taps report the walking score, including values above the display limit.
 
 | Camera zoom | What contributes to the color |
 | --- | --- |
@@ -160,7 +159,10 @@ at camera zooms 1–8, red transitions through crimson to hot pink at 255.
 The threshold rises to 242 at camera zoom 9 and 248 from 10 onward as
 the sampled area shrinks. The colors below each threshold and the numeric
 tap scale stay unchanged. Two pink shades may share a rounded tap value.
-At block level the existing 30+ ceiling still applies.
+The [six-city calibration](SCORE-LIMITS.md) led to an additional light pink
+gradient above 30 at street level. It reaches its lightest shade at 100.
+Camera zooms 9 and 10 average the extended log scores. Camera zooms 1–8
+keep using the original encoded scale to compare compact metro centers.
 
 ### Checks against the 39 states plus DC snapshot through Wyoming
 
@@ -221,16 +223,44 @@ from the manifest's merged score packs, updates the viewer and runs the
 site size checks locally. It skips scoring and deployment. Normal state
 staging rebuilds the overviews automatically.
 
+## Local state previews
+
+After installing the dependencies below, run this from the repository root.
+The preview command does not run the deployment loop. It scores every state
+listed and builds one set of overviews in `build/states`.
+
+    python -m scripts.national --preview MA NY TX KS
+    python -m http.server 8567 --bind 127.0.0.1 --directory build
+
+Open `/states/` on that local server. Add `--compare-with PATH` to the preview
+command to rebuild the same coverage from a previous data directory containing
+state subdirectories of scored `.gz` files. Open `/state-compare.html` for
+the linked maps. Its presets target these four states. The baseline uses
+the same overview algorithm, so the comparison isolates the inputs and
+street-level display. For MA and NY the inputs include new street snapping
+and updated source dates as well as the changed destination rules.
+
+Use `--workers 1` to limit scoring memory. The default preview uses two
+threads and a shared spatial index per state. `--reuse-roads PATH` can copy
+unchanged highway segments from a completed cache in another data directory
+when both directories reference the same PBF file (including hard links).
+Use that option only for matching graph rules. Destinations are re-extracted.
+Clear space for a separate state build when changing the source or policy.
+
 ## Storage
 
 One byte per z12 pixel (roughly 25–35 m). Zero means no data. Values 1–255
-encode rounded log1p scores from 0 through 30, with saturation shown as 30+.
-Each z9 pack contains 2048 × 2048 detail pixels, gzip encoded. The worker
+encode rounded log1p scores from 0 through 30. Each z9 pack contains
+2048 × 2048 detail pixels, gzip encoded. When a pixel reaches code 255,
+the pack appends `FI01` followed by one little-endian uint32 flat index
+and float32 score per such pixel. Merges keep the higher score even if
+both inputs reached code 255. Older packs with no extension remain readable.
+The worker
 averages its intermediate levels. Each z6, z3 or z0 pack contains three
 separately computed planes, 2048², 1024² and 512² bytes, in that order.
 The manifest marks this layout as `area-v1`. The worker retains six decoded
 packs and runs two fetches at once.
-Neighboring states share files. Source files, exact floats and graph caches
+Neighboring states share files. Source files, full float grids and graph caches
 stay off the site. Previous R2 objects are retained for rollback.
 
 The build rejects 18,000 or more inputs or an asset at least 22 MiB before
@@ -243,14 +273,12 @@ separate. Local disk processing stops below 25 GiB free before the next state.
 Use Python 3.13, requirements-region.txt and pyshp 3.2.0, Node with npm ci,
 Chrome and Zig 0.14.1. Set PYTHONPATH to include the repo.
 Download the [Census boundaries](https://www2.census.gov/geo/tiger/GENZ2023/shp/cb_2023_us_state_500k.zip)
-to data/states.zip. Set FI_PREVIOUS to the old build root containing
-build/ma-run/scores.f32, build/ny-run/scores.f32, build/ma-ny-continuous-ui300
-and data/ma-20261001. Remaining extracts use Geofabrik's 2026-12-24 snapshot
+to data/states.zip. Extracts use Geofabrik's 2026-12-24 snapshot
 and published checksums. Dated extracts may expire upstream.
 
     zig cc -O3 -shared scripts/walk.c -o build/routes.dll
     python -m unittest discover -s tests
-    python -u scripts/national.py
+    python -u -m scripts.national
 
 With FI_WRANGLER unset the script stops after local QA of the next state.
 Setting it to the signed-in Wrangler CLI path enables production. Preserve

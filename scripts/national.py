@@ -1,5 +1,8 @@
 """Sparse pedestrian graph import and compact national score packs."""
 import os, json, math, hashlib, subprocess, sys, gzip
+import shutil
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 import numpy as np
 import osmium, shapefile, shapely
@@ -31,7 +34,7 @@ def order():
 def project(lon,lat):
     return (lon+180)*WORLD/360, (1-np.arcsinh(np.tan(np.radians(lat)))/np.pi)*WORLD/2
 
-def extract(code, source):
+def extract(code, source, *, road_cache=None):
     root = DATA/code
     root.mkdir(exist_ok=True)
     marker = root/'done'
@@ -40,6 +43,8 @@ def extract(code, source):
         if marker.read_text() != stamp:
             raise ValueError("Source or POI policy changed. Use a fresh state build directory.")
         return
+    if road_cache and (road_cache/code).resolve() == root.resolve():
+        raise ValueError('Road input and output directories must be separate')
     sites = {}
     for f in root.glob('*.edges'): f.unlink()
     edges, places = [], []
@@ -60,8 +65,22 @@ def extract(code, source):
                 for k in np.unique(keys[valid]):
                     with (root/f'{k}.edges').open('ab') as f:
                         a[valid & (keys==k)].tofile(f)
+    keys = list(CONFIG['allow'])
+    if road_cache is None:
+        keys.append('highway')
+    else:
+        # Only the network is reusable when the destination policy changes.
+        cache = road_cache/code
+        previous = (cache/'done').read_text()
+        if previous.startswith('['):
+            previous = json.loads(previous)[0]
+        old_source = road_cache/Path(previous).name
+        if not old_source.samefile(source) or not any(cache.glob('*.edges')):
+            raise ValueError(f'Missing or inconsistent road cache for {code}')
+        for path in cache.glob('*.edges'):
+            shutil.copyfile(path, root/path.name)
     stream = osmium.FileProcessor(str(source),osmium.osm.NODE | osmium.osm.WAY)
-    stream.with_locations('sparse_mem_array').with_filter(osmium.filter.KeyFilter('highway',*CONFIG['allow']))
+    stream.with_locations('sparse_file_array').with_filter(osmium.filter.KeyFilter(*keys))
     for obj in stream:
         tags = dict(obj.tags)
         poi = destination_kind(tags, CONFIG) if permitted(tags) else None
@@ -71,7 +90,7 @@ def extract(code, source):
             elif poi:
                 places.append((obj.location.lon,obj.location.lat))
             continue
-        road = walking(tags) and tags.get('highway') not in ('motorway','motorway_link')
+        road = road_cache is None and walking(tags) and tags.get('highway') not in ('motorway','motorway_link')
         if not road and not poi: continue
         pts = [(p.ref,p.lon,p.lat) for p in obj.nodes if p.location.valid()]
         if len(pts)!=len(obj.nodes) or not pts: continue
@@ -92,8 +111,6 @@ def extract(code, source):
 
 def source(code):
     name = STATES[code][0].lower().replace(' ','-')
-    cached = OLD/'data/ma-20261001'/f'{name}-261001.osm.pbf'
-    if cached.exists(): return cached
     path = DATA/f'{name}-261224.osm.pbf'
     if not path.exists():
         url = f'https://download.geofabrik.de/north-america/us/{name}/{path.name}'
@@ -107,7 +124,6 @@ def source(code):
 
 import ctypes
 from scipy.spatial import cKDTree
-from pyproj import Transformer
 
 def search(n, pairs, lengths, poi, offsets, query, tails):
     lib = ctypes.CDLL(str(Path('build/routes.dll').resolve()))
@@ -144,12 +160,28 @@ def geographic(x,y):
 def encode(score):
     return np.where(np.isfinite(score),1+np.rint(254*np.minimum(1,np.log1p(score)/np.log(31))),0).astype('u1')
 
+# Preserve the comparison scale used by the overview algorithm. Store the
+# actual scores for the last bin, including values rounded up to that bin.
+DETAIL_SIZE = 2048**2
+PEAK = np.dtype([('index','<u4'), ('score','<f4')])
+MAGIC = b'FI01'
+
+def detail_bytes(grid, peaks):
+    raw = grid.tobytes()
+    return raw + MAGIC + peaks.tobytes() if len(peaks) else raw
+
+@lru_cache(maxsize=4)
+def destinations(path):
+    places = np.load(path)
+    return places, cKDTree(places)
+
 def compute(code,path):
     x,y = divmod(int(path.stem),512)
     origin = np.array([x,y])*2048
     scale = 40075016.69/WORLD*math.cos(math.radians(geographic(*(origin+1024))[1]))
     edges = np.memmap(path,mode='r',dtype='d').reshape(-1,6)
-    places = np.load(path.parent/'pois.npy')
+    places, tree = destinations(path.parent/'pois.npy')
+    peaks = []
     out = np.zeros((2048,2048),'u1')
     boundary = STATES[code][1]
     shapely.prepare(boundary)
@@ -170,7 +202,8 @@ def compute(code,path):
             return
         xy,pairs,length = graph(edges,scale)
         xy -= corner
-        nearby = places[np.all((places>=corner-50)&(places<=corner+side+50),axis=1)]
+        indices = tree.query_ball_point(corner+side/2, side/2+50, p=np.inf, return_sorted=True)
+        nearby = places[indices]
         pd,pn = cKDTree(xy).query(nearby-corner,distance_upper_bound=35/scale)
         good = np.isfinite(pd)
         dist = np.full((side,side),np.inf)
@@ -184,112 +217,137 @@ def compute(code,path):
         inside = shapely.contains_xy(boundary,*geographic(c+corner[0]+.5,r+corner[1]+.5))
         r,c = r[inside],c[inside]
         if len(r):
-            out[r+y,c+x] = encode(search(len(xy),pairs,length,pn[good],pd[good]*scale,
-                                           nodes[r,c],np.sqrt(dist[r,c])*scale))
+            scores = search(len(xy),pairs,length,pn[good],pd[good]*scale,
+                            nodes[r,c],np.sqrt(dist[r,c])*scale)
+            values = encode(scores)
+            out[r+y,c+x] = values
+            hot = values == 255
+            if hot.any():
+                part = np.empty(hot.sum(), PEAK)
+                part['index'] = (r[hot]+y)*2048+c[hot]+x
+                part['score'] = scores[hot]
+                peaks.append(part)
     window(0,0,2048,edges)
-    return out
+    return out, np.concatenate(peaks) if peaks else np.empty(0, PEAK)
 
-def legacy(code):
-    run = OLD/f'build/{code.lower()}-run'
-    info = json.loads((run/'run.json').read_text())
-    provenance = info['provenance']
-    if provenance['poi_config_sha256'] != POI_HASH:
-        raise ValueError(f'Rebuild {code} regional scores with the current POI policy before packaging')
-    marker = DATA/code/'regional-signature'
-    signature = info['signature']
-    if any((DATA/code).glob('*.gz')) and (not marker.exists() or marker.read_text() != signature):
-        raise ValueError(f'Use a fresh {code} pack directory for the rebuilt regional grid')
-    marker.write_text(signature)
-    site = OLD/'build/ma-ny-continuous-ui300'
-    region = next(r for r in json.loads((site/'manifest.json').read_text())['regions'] if r['id']==code.lower())
-    grid = region['grid']
-    raw = np.memmap(OLD/f'build/{code.lower()}-run/scores.f32','<f4','r',shape=tuple(grid['shape']))
-    ox,oy = grid['origin_corner_m']
-    transform = Transformer.from_crs(4326,32619,always_xy=True)
-    w,s,e,n = region['bbox']
-    left,top = np.floor(np.array(project(w,n))/2048).astype(int)
-    right,bottom = np.floor(np.array(project(e,s))/2048).astype(int)
-    for x in range(left,right+1):
-        for y in range(top,bottom+1):
-            path = DATA/code/f'{x*512+y}.gz'
-            if path.exists(): continue
-            out = np.zeros((2048,2048),'u1')
-            for r in range(0,2048,256):
-                yy,xx = np.mgrid[r:r+256,:2048]
-                a,b = transform.transform(*geographic(xx+x*2048+.5,yy+y*2048+.5))
-                col,row = np.floor((a-ox)/25).astype(int),np.floor((b-oy)/25).astype(int)
-                mask = (row>=0)&(col>=0)&(row<raw.shape[0])&(col<raw.shape[1])
-                out[r:r+256][mask] = encode(raw[row[mask],col[mask]])
-            save(path,out)
-            print(code,x,y,out.max())
-
-def save(path,arr):
+def save(path,arr,peaks=()):
     tmp = path.with_suffix('.tmp')
-    tmp.write_bytes(gzip.compress(arr.tobytes(),6,mtime=0))
+    tmp.write_bytes(gzip.compress(detail_bytes(arr,peaks),6,mtime=0))
     tmp.replace(path)
 
-def build(code):
+def score_state(code, workers=1):
     root = DATA/code
-    root.mkdir(exist_ok=True)
-    if code in ('MA','NY'):
-        legacy(code)
-        return
-    extract(code,source(code))
-    for path in sorted(root.glob('*.edges')):
+    if not (root/'done').exists():
+        raise ValueError(f'Extract {code} before scoring')
+    stamp = root/'scores-version'
+    version = 'detail-v2 ' + (root/'done').read_text()
+    if (stamp.exists() and stamp.read_text()!=version) or (not stamp.exists() and any(root.glob('*.gz'))):
+        raise ValueError(f'Use a fresh {code} directory for uncapped scores')
+    stamp.write_text(version)
+    def work(path):
         dest = path.with_suffix('.gz')
-        if not dest.exists():
-            arr = compute(code,path)
-            save(dest,arr)
-            print(code,path.stem,arr.max(),dest.stat().st_size)
+        if dest.exists():
+            return
+        grid, peaks = compute(code, path)
+        save(dest,grid,peaks)
+        print(code,path.stem,grid.max(),len(peaks),dest.stat().st_size,flush=True)
+    paths = sorted(root.glob('*.edges'), key=lambda p: -p.stat().st_size)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        list(pool.map(work, paths))
 
-
-import shutil
+def build(code, workers=1, road_cache=None):
+    extract(code,source(code),road_cache=road_cache)
+    score_state(code,workers)
 
 
 def unpack(path):
-    return np.frombuffer(gzip.decompress(path.read_bytes()),'u1').reshape(2048,2048)
+    return read_detail(path)[0]
 
-def publish_pack(index,key,arr):
+def read_detail(path):
+    raw = gzip.decompress(path.read_bytes())
+    grid = np.frombuffer(raw, 'u1', count=DETAIL_SIZE).reshape(2048,2048)
+    if len(raw) == DETAIL_SIZE:
+        return grid, np.empty(0, PEAK)
+    if raw[DETAIL_SIZE:DETAIL_SIZE+4] != MAGIC:
+        raise ValueError(f'Invalid detail pack {path}')
+    peaks = np.frombuffer(raw, PEAK, offset=DETAIL_SIZE+4)
+    if (np.any(peaks['index'] >= DETAIL_SIZE) or not np.all(np.isfinite(peaks['score']))
+            or not np.all(grid.ravel()[peaks['index']] == 255)):
+        raise ValueError(f'Invalid high scores in {path}')
+    return grid, peaks
+
+def merge_peaks(a,b):
+    """Keep the true maximum where state masks meet in the last color bin."""
+    both = np.concatenate((a,b))
+    if not len(both):
+        return both
+    ordered = np.sort(both, order=['index','score'])
+    last = np.r_[ordered['index'][1:] != ordered['index'][:-1], True]
+    return ordered[last]
+
+def publish_pack(index,key,arr,peaks=()):
     if not arr.any(): return
-    blob = gzip.compress(arr.tobytes(),6,mtime=0)
+    blob = gzip.compress(detail_bytes(arr,peaks),6,mtime=0)
     name = hashlib.sha256(blob).hexdigest()[:24]+'.bin'
     (SITE/'datasets'/name).write_bytes(blob)
     index[key] = name
 
 def stage(code):
+    manifest = SITE/'manifest.json'
+    doc = json.loads(manifest.read_text()) if manifest.exists() else {'states':{},'packs':{}}
+    return stage_states([code],doc)
+
+def stage_states(codes,doc,*,baseline=None):
+    """Merge detail grids first, then build the shared overviews once."""
     folder = SITE/'datasets'
     folder.mkdir(parents=True,exist_ok=True)
     vendor = SITE/'vendor'
     vendor.mkdir(exist_ok=True)
     for path in (OLD/'build/ma-ny-continuous-ui300/vendor').glob('*'):
         if path.name.lower().startswith('maplibre'): shutil.copy(path,vendor)
-    manifest = SITE/'manifest.json'
-    doc = json.loads(manifest.read_text()) if manifest.exists() else {'states':{},'packs':{}}
+    if not (vendor/'maplibre-gl.js').exists():
+        package = Path('node_modules/maplibre-gl')
+        for name in ('maplibre-gl.js','maplibre-gl.css'):
+            shutil.copy(package/'dist'/name,vendor)
+        shutil.copy(package/'LICENSE.txt',vendor/'MAPLIBRE-LICENSE.txt')
     # Existing packs merge by maximum, so a new metric cannot lower stale scores.
     if doc['states'] and doc.get('poi_config_sha256') != POI_HASH:
         raise ValueError('Use a fresh site directory for changed POI rules')
-    doc['poi_config_sha256'] = POI_HASH
+    inputs = baseline or DATA
+    doc['poi_config_sha256'] = None if baseline else POI_HASH
+    doc['highScores'] = doc.get('highScores', not doc['states']) and all(
+        (inputs/code/'scores-version').exists() for code in codes)
     index = doc['packs']
-    added = False
-    for path in (DATA/code).glob('*.gz'):
-        arr = unpack(path)
-        if not arr.any(): continue
-        x,y = divmod(int(path.stem),512)
-        key = f'9/{x}/{y}'
-        if key in index: arr = np.maximum(arr,unpack(folder/index[key]))
-        publish_pack(index,key,arr)
-        added = True
-    if not added: raise ValueError('No coverage')
-    name,geometry = STATES[code]
-    doc['states'][code] = [name,geometry.bounds]
+    for code in codes:
+        added = False
+        for path in sorted((inputs/code).glob('*.gz')):
+            arr, peaks = read_detail(path)
+            if not arr.any(): continue
+            x,y = divmod(int(path.stem),512)
+            key = f'9/{x}/{y}'
+            if key in index:
+                previous, old_peaks = read_detail(folder/index[key])
+                arr = np.maximum(arr,previous)
+                peaks = merge_peaks(peaks,old_peaks)
+                publish_pack(index,key,arr,peaks)
+            else:
+                # State outputs are already compressed in the final pack format.
+                blob = path.read_bytes()
+                name = hashlib.sha256(blob).hexdigest()[:24]+'.bin'
+                (folder/name).write_bytes(blob)
+                index[key] = name
+            added = True
+        if not added: raise ValueError(f'No coverage for {code}')
+        name,geometry = STATES[code]
+        doc['states'][code] = [name,geometry.bounds]
     shapes = shapely.union_all([STATES[c][1] for c in doc['states']])
     border = shapely.set_precision(shapes.simplify(.003),.0001)
     (SITE/'coverage.json').write_text(json.dumps(mapping(border),separators=(',',':')))
     doc['bbox'] = shapes.bounds
     # Preserve the mainland home view. The full tile bounds include both
     # sides of the antimeridian, independently of the state picker views.
-    doc['home'] = shapely.total_bounds([STATES[c][1] for c in doc['states']
-                                        if c not in ('AK','HI')]).tolist()
+    mainland = [STATES[c][1] for c in doc['states'] if c not in ('AK','HI')]
+    doc['home'] = shapely.total_bounds(mainland).tolist() if mainland else doc['bbox']
     return finish_site(doc)
 
 def finish_site(doc):
@@ -397,10 +455,40 @@ def rollout():
         print('Verified production',record)
         released.append(code)
 
+def preview(argv):
+    """Produce an isolated local state comparison without a deployment step."""
+    import argparse
+    global SITE
+    parser = argparse.ArgumentParser(description=preview.__doc__)
+    parser.add_argument('codes', nargs='+', choices=sorted(STATES))
+    parser.add_argument('--workers', type=int, default=2)
+    parser.add_argument('--reuse-roads', type=Path, help='Unchanged highway cache from the same PBFs')
+    parser.add_argument('--compare-with', type=Path, help='Prior state grids to show alongside the new map')
+    args = parser.parse_args(argv)
+    codes = list(dict.fromkeys(args.codes))
+    previous_site = SITE
+    try:
+        SITE = Path('build/states')
+        for code in codes:
+            cache = args.reuse_roads
+            if cache and not (cache/code/'done').exists():
+                cache = None
+            build(code, args.workers, cache)
+        # Starting with an empty index allows outdated scores to decrease.
+        stage_states(codes, {'states':{}, 'packs':{}})
+        if args.compare_with:
+            SITE = Path('build/states-before')
+            stage_states(codes, {'states':{}, 'packs':{}}, baseline=args.compare_with)
+            shutil.copy(Path(__file__).with_name('state-compare.html'), SITE.parent)
+    finally:
+        SITE = previous_site
+
 if __name__=='__main__':
     if len(sys.argv)==1:
         rollout()
     elif sys.argv[1:] == ['--refresh-viewer']:
         finish_site(json.loads((SITE/'manifest.json').read_text()))
+    elif sys.argv[1] == '--preview':
+        preview(sys.argv[2:])
     else:
-        raise SystemExit('Usage: python -m scripts.national [--refresh-viewer]')
+        raise SystemExit('Usage: python -m scripts.national [--refresh-viewer | --preview STATE ...]')

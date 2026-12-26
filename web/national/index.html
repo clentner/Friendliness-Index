@@ -9,7 +9,7 @@ select{font:inherit;color:#224c40;border:0;background:#eff4ed;border-radius:6px;
 .map-controls label{display:flex;align-items:center;padding-right:5px}
 #key{position:absolute;bottom:30px;left:12px;background:#fffdf8f5;border-radius:9px;padding:9px 12px;box-shadow:0 2px 8px #173c3920;font-size:12px}
 #key summary{cursor:pointer;font-weight:600}
-.ramp{display:inline-block;width:78px;height:9px;border-radius:5px;background:linear-gradient(90deg,#223e5c,#347085,#5ca69f,#c3d7a1,#fada7e,#f69c55,#d1503d 82%,#f91625 88%,#fc005c 94%,#ff00ad);margin:0 6px}
+.ramp{display:inline-block;width:78px;height:9px;border-radius:5px;background:linear-gradient(90deg,#223e5c,#347085,#5ca69f,#c3d7a1,#fada7e,#f69c55,#d1503d 76%,#f91625 81%,#fc005c 86%,#ff00ad 91%,var(--peak,#ff00ad));margin:0 6px}
 #key p{max-width:min(260px,70vw);line-height:1.5;margin-bottom:4px}
 .maplibregl-popup-content div button{display:block;width:100%;margin-top:8px;padding:7px}
 .map-error{bottom:100px;z-index:2}
@@ -21,9 +21,9 @@ select{font:inherit;color:#224c40;border:0;background:#eff4ed;border-radius:6px;
 <label><input type="checkbox" checked id="overlay">Scores</label></nav>
 <details id="key"><summary><span id="measure">Walking access</span> &nbsp; Low<span class="ramp"></span>High</summary>
 <p>At country scale, colors combine walking access across a 2 km square with the strength of its 500 m center. At middle zooms, compact centers appear slightly wider along nearby streets.</p>
-<p>Hot pink marks exceptional access. Tap to compare areas on a 0–100 scale at the current zoom. At street level, tap for the walking score. Unmapped ground lowers area averages.</p>
+<p>Tap to compare areas on a 0–100 scale at the current zoom. <span id="limits">At street level, tap for the walking score.</span> Unmapped ground lowers area averages.</p>
 <p>Nearby shops, cafés, parks and other destinations count more when the walk is shorter. Routes stop at 800 m. Data can be incomplete, especially at state lines. Scores measure access to destinations, not traffic safety.</p>
 </details>
 <p role="status" id="status" class="sr-only"></p>
-<script src="vendor/maplibre-gl.js"></script><script type="module" src="map.js?v=9"></script></body></html>
+<script src="vendor/maplibre-gl.js"></script><script type="module" src="map.js?v=10"></script></body></html>
 
