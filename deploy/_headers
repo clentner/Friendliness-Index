@@ -1,5 +1,7 @@
 /datasets/*
   Cache-Control: public, max-age=31536000, immutable
+/
+  Cache-Control: no-cache
 /manifest.json
   Cache-Control: no-cache
 /qa/

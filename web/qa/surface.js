@@ -30,10 +30,10 @@ export class Surface {
     this.legacy = mode === 'original';
     this.document = manifestFor(['original','metro','ny','live'].includes(mode) ? mode : 'iowa');
     this.pending = new Map();
-    this.blocks = ['tiny','blocks','broad'].includes(mode);
+    this.blocks = ['tiny','blocks','broad','live'].includes(mode);
     const workerURL = new URL('worker.js'+new URL(import.meta.url).search,import.meta.url);
     workerURL.searchParams.set('mode',mode);
-    this.worker = new Worker(mode === 'live' ? '/tiles.js?v=11' : workerURL);
+    this.worker = new Worker(mode === 'live' ? '/worker.js?v=1' : workerURL);
     this.worker.onmessage = ({data}) => {
       const item = this.pending.get(data.id);
       if (!item) return;
@@ -53,7 +53,7 @@ export class Surface {
         'raster-saturation':streets ? -.45 : -.8, 'raster-opacity':streets ? 1 : .82,
         'raster-contrast':streets ? .12 : 0}}
     ];
-    if (mode === 'wash' || mode === 'live' || this.blocks) layers.push({id:'wash',type:'background',
+    if (mode === 'wash' || this.blocks) layers.push({id:'wash',type:'background',
       paint:{'background-color':'#223e5c','background-opacity':['interpolate',['linear'],['zoom'],7,.62,11,.46,13,.34]}});
     this.map = new maplibregl.Map({
       container, ...position, minZoom:1, maxZoom:18, maxTileCacheSize:40,

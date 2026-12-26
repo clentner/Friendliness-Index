@@ -75,7 +75,7 @@ def main():
     if live != subprocess.check_output(['curl.exe','-fsSL','--retry','3',
             'https://maps.chrislentner.com/manifest.json']):
         raise ValueError('Selected root release differs from production')
-    for file in ['index.html','style.css','404.html','coverage.json','map.js','tiles.js',
+    for file in ['index.html','style.css','404.html','coverage.json','map.js','tiles.js','worker.js','blocks.js',
                  'vendor/maplibre-gl.js','vendor/maplibre-gl.css','vendor/MAPLIBRE-LICENSE.txt']:
         path = site/file
         path.parent.mkdir(parents=True, exist_ok=True)

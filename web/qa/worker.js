@@ -10,7 +10,7 @@ if (mode === 'original' || mode === 'metro' || mode === 'ny') {
     restyle(palettes, intensity, mode);
   }
   if (['tiny','blocks','broad'].includes(mode)) {
-    importScripts('blocks.js'+revision);
+    importScripts('/blocks.js'+revision);
     enableBlocks(mode);
   }
 }

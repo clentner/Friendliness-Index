@@ -79,12 +79,11 @@ function fillEnclosed(grid, size, top, limit) {
   return filled;
 }
 
-async function blockTile({name,x,y,step,z,worldY,near}, limit) {
+async function blockTile({id,name,x,y,step,z,worldY,near}, limit) {
   const side=256*step;
   const scale=Math.min(cellMeters(worldY),cellMeters(worldY+side));
   const pad=Math.ceil(limit.span/scale)+2;
   const size=side+2*pad;
-  const grid=new Float64Array(size*size);
   // Include surrounding packs at a 2048-cell boundary. Components touching
   // the outer edge of this halo are always too wide to affect the tile.
   const jobs=[];
@@ -95,14 +94,20 @@ async function blockTile({name,x,y,step,z,worldY,near}, limit) {
     if(x0>=x1 || y0>=y1)continue;
     const file=dx===0 && dy===0?name:near[4+3*dy+dx];
     if(!file)continue;
-    jobs.push(Promise.resolve(get(file)).then(source=>{
-      for(let j=y0;j<y1;j++) {
-        const start=(j+oy)*2048+ox;
-        for(let i=x0;i<x1;i++) grid[j*size+i]=detailValue(source,start+i);
-      }
-    }));
+    jobs.push(Promise.resolve(get(file)).then(source=>({source,x0,x1,y0,y1,ox,oy})));
   }
-  await Promise.all(jobs);
+  // A z10 scratch grid is over 8 MB. Allocate only after the packs arrive
+  // and skip queued work if the user has already panned or zoomed away.
+  const parts=await Promise.all(jobs);
+  if(id!==undefined && canceled.has(id)) return;
+  const grid=new Float64Array(size*size);
+  for(const {source,x0,x1,y0,y1,ox,oy} of parts) {
+    if(source.length!==2048**2) throw Error('Wrong score format');
+    for(let j=y0;j<y1;j++) {
+      const start=(j+oy)*2048+ox;
+      for(let i=x0;i<x1;i++) grid[j*size+i]=detailValue(source,start+i);
+    }
+  }
   fillEnclosed(grid,size,worldY-pad,limit);
   const canvas=new OffscreenCanvas(256,256), ctx=canvas.getContext('2d');
   const image=ctx.createImageData(256,256);

@@ -11,7 +11,7 @@ if(manifest.aggregation!=='area-v1'){
   report('Map data needs updating. Please reload.');
   throw Error('Expected area-v1 score packs');
 }
-const worker=new Worker('tiles.js?v=11');
+const worker=new Worker('worker.js?v=1');
 const requests=new Map();
 let sequence=0;
 worker.onmessage=({data})=>{
@@ -37,7 +37,14 @@ function request(z,x,y,point,signal){
     };
     signal?.addEventListener('abort',cancel,{once:true});
     requests.set(id,{resolve,reject,cleanup:()=>signal?.removeEventListener('abort',cancel)});
-    worker.postMessage({id,name,z,x:px%2048,y:py%2048,step,point});
+    const data={id,name,z,x:px%2048,y:py%2048,step,point};
+    if(name && z>9 && !point){
+      // Keep enclosed gaps continuous across the edges of score packs.
+      data.worldY=py;
+      data.near=Array.from({length:9},(_,k)=>manifest.packs[
+        [9,Math.floor(px/2048)+k%3-1,Math.floor(py/2048)+Math.floor(k/3)-1].join('/')]);
+    }
+    worker.postMessage(data);
   });
 }
 maplibregl.addProtocol('walk',async ({url},{signal})=>{
