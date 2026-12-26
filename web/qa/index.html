@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Map lab · Friendliness Index</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/vendor/maplibre-gl.css">
+<link rel="stylesheet" href="lab.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#12584f"/><path d="M6 20Q15 20 15 11T31 7M7 27Q20 27 21 14Q21 10 30 12M14 31Q26 30 27 20Q27 17 32 18" stroke="#b1f3d0" stroke-width="2" fill="none"/><circle cx="8" cy="10" r="3" fill="#ffca75"/></svg>Map lab</div>
+  <nav aria-label="Comparison">
+    <button data-tab="styles">Experiments</button><button data-tab="pairs">City pairs</button><button data-tab="history">History</button>
+  </nav>
+  <div class="actions">
+    <a href="/" target="_blank" rel="noopener">Live map ↗</a>
+    <button id="share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Copy link</span></button>
+  </div>
+</header>
+<div class="toolbar">
+  <select id="view" aria-label="View library"></select>
+  <p id="prompt"></p>
+  <div class="tools">
+    <button id="reset" title="Reset position and zoom">Recenter</button>
+    <button id="help" aria-label="How to compare maps" title="How to compare maps">?</button>
+  </div>
+</div>
+<main>
+  <section>
+    <div class="map" aria-label="Map A"></div>
+    <div class="tag"><b>A</b><select aria-label="Left style"></select><strong></strong></div>
+    <div class="notice" role="status" hidden></div>
+    <output hidden></output>
+  </section>
+  <section>
+    <div class="map" aria-label="Map B"></div>
+    <div class="tag"><b>B</b><select aria-label="Right style"></select><strong></strong></div>
+    <div class="notice" role="status" hidden></div>
+    <output hidden></output>
+  </section>
+</main>
+<footer>
+  <div id="zoom"><button aria-label="Zoom out" id="out">−</button>
+    <input type="range" min="1" max="18" step=".05" aria-label="Zoom both maps">
+    <button aria-label="Zoom in" id="in">+</button><output></output></div>
+  <div id="presets"><button data-z="5.35">Metro</button><button data-z="9">District</button><button data-z="11">Street</button><button data-z="13.5">Block</button></div>
+  <div id="layout"><button data-layout="a">A</button><button data-layout="both">Both</button><button data-layout="b">B</button></div>
+</footer>
+<div class="caption"><span id="note"></span>
+  <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></div>
+<dialog>
+  <form method="dialog"><button aria-label="Close">×</button></form>
+  <h2>Compare the maps</h2>
+  <p>Pick a place, then use the labels on the maps to change treatments. Pan or zoom either map. Choose A or B to see a full screen, or Both to compare. Copy link saves this exact view.</p>
+  <p>Tap a location for the underlying block score at any zoom. A zero means a sampled spot scored zero. A missing sample has no score. The blue wash covers both. In city pairs the taps use the same screen position in each city.</p>
+  <h3>Experiments</h3><div id="methods"></div>
+  <h3>Release history</h3><div id="releases"></div>
+  <p>Experiments and city pairs use the same frozen scores from the Iowa checkpoint. Archived views preserve the score grids and colors. The street map underneath is current.</p>
+  <p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · <a href="https://opendatacommons.org/licenses/odbl/">ODbL</a> · MapLibre</p>
+</dialog>
+<script src="/vendor/maplibre-gl.js"></script>
+<script type="module" src="lab.js"></script>
+</body>
+</html>
