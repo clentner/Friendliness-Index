@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Coverage planner · Map lab</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1050px;background:#f6f7f3;color:#193b3b;font:15px/1.45 system-ui,sans-serif;padding:0 24px 50px;font-variant-numeric:tabular-nums}
+header,nav,.flex,.fields{display:flex;gap:10px;align-items:center}header{justify-content:space-between;padding:20px 0;border-bottom:1px solid #cddbd3}
+a{color:#175c50;text-underline-offset:3px}header a{font-weight:650;text-decoration:none}svg{width:32px}h1{font-size:clamp(26px,4vw,40px);letter-spacing:-.04em;margin:20px 0 0}p{margin:4px 0 14px}
+button,input,select{font:inherit;color:inherit;padding:8px 12px;border:1px solid #c5d4cb;border-radius:7px;background:white;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#d6eddf;border-color:#68a393}button[aria-pressed=true]{font-weight:600}
+nav{flex-wrap:wrap;gap:6px;font-size:14px;margin-bottom:14px}
+#budget{background:#123f39;color:white;padding:18px 22px;border-radius:12px;position:sticky;top:4px;z-index:1;box-shadow:0 4px 9px #123f3915}
+#budget .flex{justify-content:space-between;gap:4px}
+#budget b{font-size:clamp(20px,3vw,30px);font-weight:640;display:block;letter-spacing:-.025em}
+#budget small{color:#cff0df;font-size:14px}.bar{height:12px;border-radius:4px;background:#38635e;display:flex;overflow:hidden;margin:14px 0 10px}
+#existing{background:#8ebfb1}#extra{background:#ffcb74}#balance{color:#ffdc9e;font-weight:600}
+#note{font-size:14px;margin:12px 0}details{margin:10px 0 19px;font-size:14px}summary{cursor:pointer;font-weight:650}
+.fields{margin:14px 0 8px;flex-wrap:wrap}.fields input{min-width:125px;flex:1;cursor:text}.fields label{cursor:pointer}
+input[type=checkbox]{min-width:0;accent-color:#126157;width:17px;height:17px;vertical-align:middle;margin:0 5px 1px 0}
+table{border-collapse:collapse;width:100%;background:white}th,td{padding:10px 14px;text-align:right;border-bottom:1px solid #dee7e1}
+th{font-size:13px;background:#e8eeea;color:#416059}th:first-child,td:first-child{text-align:left}
+td:nth-child(2){font-weight:650}tr:has(:checked){background:#eaf6ef}tbody tr:hover{background:#fff4d9}td label{display:flex;align-items:center;gap:6px;cursor:pointer}td input{flex-shrink:0}
+td small{color:#58796e;margin-left:auto}#count{color:#526864;font-size:13px}footer{font-size:13px;margin-top:22px}
+@media(max-width:650px){body{padding:0 12px 40px;font-size:14px}header{padding:12px 0}nav,select,.fields{font-size:13px}nav button{padding:7px}#budget{padding:12px}#budget small{font-size:12px}#budget .flex:last-child{font-size:12px;flex-wrap:wrap}th,td{padding:9px 5px;font-size:13px}td small,.land{display:none}.fields input[type=search]{width:100%;flex-basis:100%;font-size:16px}td label{gap:1px}.fields{justify-content:space-between}.bar{margin:9px 0}}
+</style></head>
+<body>
+<header><a class="flex" href="/qa/"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#12584f"/><path d="M6 20Q15 20 15 11T31 7M7 27Q20 27 21 14Q21 10 30 12M14 31Q26 30 27 20Q27 17 32 18" stroke="#b1f3d0" stroke-width="2" fill="none"/><circle cx="8" cy="10" r="3" fill="#ffca75"/></svg>Map lab</a><a href="countries.csv" download>Download CSV ↓</a></header>
+<h1>Coverage planner</h1>
+<p>Choose countries to add to the US map. Shared files count once. Copy the URL to share your selection.</p>
+<nav aria-label="Presets"></nav>
+<div id="budget" aria-live="polite">
+<div class="flex"><div><small>New files</small><b id="files"></b></div><div><small>Added data</small><b id="mb"></b></div><div><small>All routes</small><b id="routes"></b></div></div>
+<div class="bar" aria-hidden="true"><span id="existing"></span><span id="extra"></span></div>
+<div class="flex"><span id="total"></span><span id="balance"></span></div>
+</div>
+<p id="note"></p>
+<details><summary>How to read these estimates</summary>
+<p><strong>New files</strong> estimates how many additional score files survive the walking filter. The model uses the US fraction of occupied files at each level of routing activity. <strong>All routes</strong> counts every grid square with a routing signal, including nonwalking routes. <strong>Land</strong> includes even roadless land. These scenarios use approximate coastlines and can miss small islands and paths.</p>
+<p><strong>Added data</strong> covers compressed walking scores and overviews in decimal MB. It excludes source downloads, processing space and changes to boundary files. File counts are more reliable than bytes. Sparse northern regions and tiny territories have the most uncertainty. A dash means insufficient routing data.</p>
+<p><strong>Western Europe</strong> includes Austria, Belgium, France, Germany, Liechtenstein, Luxembourg, Monaco, the Netherlands and Switzerland (the core nine), plus Andorra, Ireland, Italy, Portugal, San Marino, Spain, the UK and Vatican City. Cyprus covers the whole island. Overseas territories with their own codes appear separately.</p>
+<p>The bar shows current files in green and expected additions in gold. The build stops at 18,000 inputs, leaving a margin under the <a href="https://developers.cloudflare.com/pages/platform/limits/">Cloudflare Pages Free limit</a> of 20,000 files. Each row is an independent addition to the US map.</p>
+</details>
+<div class="fields"><input id="search" type="search" placeholder="Find a country or code" aria-label="Search countries">
+<select id="sort" aria-label="Sort countries"><option value="selected">Selected first</option><option value="name">A to Z</option><option value="files">Most files</option><option value="mb">Most data</option></select>
+<label><input type="checkbox" id="only">Selected only</label></div>
+<p id="count"></p>
+<table><thead><tr><th>Country or area</th><th>New files</th><th>MB</th><th>All routes</th><th class="land">Land</th></tr></thead><tbody></tbody></table>
+<footer>Routing snapshot <span id="date"></span> · <a href="https://brouter.de/brouter/">BRouter</a> · © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors (ODbL)</a> · <a href="https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-admin-0-details/">Natural Earth</a></footer>
+<script>
+const {areas,baseline,inputs,presets,snapshot}=__DATA__;
+const $=id=>document.getElementById(id), fmt=x=>x.toLocaleString('en-US');
+const volume=x=>x>0&&x<0.1?'&lt;0.1':fmt(Math.round(x*10)/10);
+const cap=17999;
+const levels=k=>[k,262144+(k>>12)*64+((k&511)>>3),266240+(k>>15)*8+((k&511)>>6),266304];
+const live=new Set(baseline.flatMap(levels));
+function stats(codes){
+  const empty=new Map(),land=new Set(),missing=[];
+  let mb=0;
+  for(const code of codes){
+    const {tiles,odds,bytes}=areas[code];
+    if(!bytes)missing.push(code);
+    mb+=bytes/1e6;
+    tiles.forEach((k,i)=>{
+      for(const id of levels(k))if(!live.has(id)){
+        land.add(id);
+        if(odds[i])empty.set(id,(empty.get(id)??1)*(1-odds[i]/100));
+      }
+    });
+  }
+  let files=0;
+  for(const p of empty.values())files+=1-p;
+  return {files:Math.round(files),routes:empty.size,land:land.size,mb,missing};
+}
+const entries=Object.entries(areas).map(([code,a])=>({code,name:a.name,...stats([code])}));
+const selected=new Set();
+const nav=document.querySelector('nav'),body=document.querySelector('tbody');
+function summary(){
+  const ids=[...selected].sort(),s=stats(ids),n=inputs+s.files,left=cap-n;
+  const unknown=ids.length && ids.length===s.missing.length;
+  $('files').textContent=unknown?'—':fmt(s.files);
+  $('mb').innerHTML=unknown?'—':volume(s.mb)+' MB';
+  $('routes').textContent=unknown?'—':fmt(s.routes);
+  $('existing').style.width=100*inputs/cap+'%';
+  $('extra').style.width=100*Math.min(cap-inputs,s.files)/cap+'%';
+  $('total').textContent=fmt(n)+' / '+fmt(cap)+' files';
+  $('balance').textContent=unknown?'Insufficient data':fmt(Math.abs(left))+(left>=0?' remaining':' over budget');
+  $('note').textContent=ids.length+' selected · '+fmt(inputs)+' existing inputs · '+fmt(s.land)+' new files if every land tile were populated.'+
+    (s.missing.length?' No routing signal for '+s.missing.join(', ')+'. Only the land count includes these.':'');
+  let hash=ids.join(',')||'none';
+  for(const b of nav.children){
+    const active=b.codes.length===ids.length && b.codes.every(k=>selected.has(k));
+    b.setAttribute('aria-pressed',active);
+    if(active)hash=b.dataset.key;
+  }
+  history.replaceState(history.state,'','#'+hash);
+}
+function render(){
+  const q=$('search').value.trim().toLowerCase(),sort=$('sort').value;
+  const rows=entries.filter(r=>(!$('only').checked||selected.has(r.code))&&
+     (r.name.toLowerCase().includes(q)||r.code.toLowerCase().includes(q)));
+  rows.sort((a,b)=>(sort==='selected'?selected.has(b.code)-selected.has(a.code):
+    sort==='name'?0:b[sort]-a[sort])||a.name.localeCompare(b.name));
+  $('count').textContent=rows.length+' of '+entries.length+' areas · US coverage is already included';
+  body.replaceChildren();
+  for(const r of rows){
+    const tr=body.insertRow(),label=document.createElement('label'),box=document.createElement('input');
+    box.type='checkbox';box.checked=selected.has(r.code);box.value=r.code;
+    const code=document.createElement('small');code.textContent=r.code;
+    label.append(box,r.name,code);tr.insertCell().append(label);
+    for(const number of [fmt(r.files),volume(r.mb),fmt(r.routes)])tr.insertCell().innerHTML=r.missing.length?'—':number;
+    const cell=tr.insertCell();cell.className='land';cell.textContent=fmt(r.land);
+    box.onchange=()=>{if(box.checked)selected.add(r.code);else selected.delete(r.code);summary();if($('only').checked)render()};
+  }
+}
+function choose(codes){
+  selected.clear();codes.filter(c=>Object.hasOwn(areas,c)).forEach(c=>selected.add(c));
+  $('search').value='';$('only').checked=false;summary();render();
+}
+for(const [name,codes] of Object.entries({...presets,Clear:[]})){
+  const b=document.createElement('button');b.textContent=name;b.codes=codes;
+  b.dataset.key=name.toLowerCase().replace(/[^a-z]+/g,'-');
+  b.onclick=()=>choose(codes);nav.append(b);
+}
+function fromLink(){
+  const hash=location.hash.slice(1);
+  choose(!hash?nav.firstChild.codes:[...nav.children].find(b=>b.dataset.key===hash)?.codes||hash.split(','));
+}
+$('date').textContent=snapshot;
+$('search').oninput=$('only').onchange=$('sort').onchange=render;
+addEventListener('hashchange',fromLink);fromLink();
+</script></body></html>
