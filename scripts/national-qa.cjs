@@ -31,9 +31,8 @@ const assert=require('node:assert/strict');
     await page.click('.maplibregl-popup-content div button');
     await page.waitForFunction(()=>!qa.map.isMoving() && qa.map.getZoom()>8 && qa.map.loaded());
     assert.equal(await page.textContent('#measure'),'Local access');
-    await page.selectOption('#state',code);
-    await page.waitForTimeout(500);
-    await page.waitForFunction(()=>qa.map.loaded());
+    await page.click('#home');
+    await page.waitForFunction(()=>!qa.map.isMoving() && qa.map.loaded());
     const result=await page.evaluate(async ([lon,lat])=>{
       const value=await qa.score(lon,lat);
       qa.map.jumpTo({center:[lon,lat],zoom:13});

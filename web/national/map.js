@@ -69,12 +69,12 @@ if(!offline) layers.push({id:'base',type:'raster',source:'base',paint:{'raster-s
 layers.push({id:'walk-wash',type:'background',paint:{
   'background-color':'#223e5c',
   'background-opacity':['interpolate',['linear'],['zoom'],7,.62,11,.46,13,.34]}});
-// Frame the Aleutians across 180 degrees and Hawaii's main islands.
-const views={AK:[-188,51,-129,71.5],HI:[-160.35,18.9,-154.7,22.35]};
 const home=manifest.home||manifest.bbox;
 const padding={top:75,left:20,bottom:90,right:48};
 const map=new maplibregl.Map({container:'map',style:{version:8,sources,layers},
-  bounds:home,fitBoundsOptions:{padding},maxZoom:18,minZoom:1,
+  // MapLibre restores #zoom/lat/lng before fitting Home and replaces the
+  // current history entry on moveend, including after a Home click.
+  hash:true,bounds:home,fitBoundsOptions:{padding},maxZoom:18,minZoom:1,
   renderWorldCopies:true,maxTileCacheSize:64});
 map.addControl(new maplibregl.NavigationControl({showCompass:false}));
 map.on('error',e=>{console.error(e.error);report('Some tiles could not load. Please reload.');});
@@ -120,16 +120,7 @@ map.on('load',()=>{
     'line-color':'#31584b','line-width':1,'line-dasharray':[3,3],
     'line-opacity':['interpolate',['linear'],['zoom'],4,.4,8,1]}});
 
-  const select=$('state');
-  if(manifest.highScores)$('limits').textContent='At street level, red deepens through 40, turns magenta at 50 and fades to pale pink at 100. Tap a block to see its score, even above 100.';
-  if(manifest.refreshed && manifest.refreshed.length<Object.keys(manifest.states).length)
-    $('limits').textContent+=' During the update, older blocks still show 30+ at their upper limit.';
-  if(Object.keys(manifest.states).length<48)select.options[0].textContent='All states';
-  for(const [code,[name]] of Object.entries(manifest.states).sort((a,b)=>a[1][0].localeCompare(b[1][0])))
-    select.add(new Option(name,code));
-  const fit=()=>map.fitBounds(views[select.value]||manifest.states[select.value]?.[1]||home,{padding,duration:400});
-  select.onchange=fit;
-  $('home').onclick=()=>{select.value='';fit();};
+  $('home').onclick=()=>map.fitBounds(home,{padding,duration:400});
   let popup;
   $('overlay').onchange=e=>{
     popup?.remove();
