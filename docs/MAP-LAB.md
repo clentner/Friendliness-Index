@@ -37,6 +37,26 @@ scores surround a blue background layer with opacity 0.62 at zoom 7,
 wash and the score layers. Compare the Iowa checkpoint and Live scores
 in History to see the difference. Later releases also change the scores.
 
+## Block interiors
+
+[San Francisco](https://maps.chrislentner.com/qa/?view=sfblocks&a=wash&b=blocks)
+compares Blue wash with an experiment that interpolates the display color
+inside small enclosed groups of unsampled street cells. Both panels use the
+same archived grid. The experiment leaves actual low scores alone. The
+street grid also supplies camera zooms 9 and 10 before downsampling.
+At camera zoom 8 and below the national overviews are unchanged.
+
+The worker connects missing cells in eight directions. It rejects components
+that reach the edge of a padded window or exceed either a physical area limit
+or a maximum east–west or north–south span. The three presets pair 4,000 m²
+with 120 m, 8,000 m² with 165 m and 15,000 m² with 235 m. These are limits on
+the missing portion of a block. The worker averages the four adjacent values
+in the logarithmic display scale until stable, keeping measured samples fixed.
+The estimate never enters the source grid or tap results. Small enclosed
+patches of water, rail yards and open land can still receive an estimate.
+
+    node --test tests/blocks.test.cjs
+
 ## Rebuilding and maintaining the library
 
 Use the current production Pages deployment ID from the project and optional

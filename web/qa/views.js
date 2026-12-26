@@ -5,6 +5,9 @@ export const views = {
   marin: ['Sausalito & Marin, CA', -122.514, 37.872, 11.3, 'Look across Richardson Bay and along the Marin Headlands.'],
   oakland: ['Oakland & Berkeley, CA', -122.25, 37.837, 10.65, 'Look for downtown Oakland, the Berkeley street grid and the hills to the east.'],
   sf: ['San Francisco, CA', -122.424, 37.777, 11.7, 'Compare the density of the Mission and the Financial District.'],
+  sfblocks: ['San Francisco blocks', -122.4145, 37.777, 12.25, 'Check the Tenderloin and Mission blocks, the freeways and the edges of the bay.'],
+  mission: ['Mission District, CA', -122.418, 37.76, 13, 'Look between the bright north–south streets, then compare the larger gaps.'],
+  tenderloin: ['Tenderloin, CA', -122.4136, 37.7858, 13.7, 'Check the small blue gaps between closely spaced streets.'],
   raleigh: ['Eastern North Carolina', -77.38, 35.39, 6.4, 'Check the quiet ground between Raleigh and the coast.'],
   davis: ['Davis Square, MA', -71.1227, 42.3967, 13, 'The busiest stretch of the square should stay red.'],
   harvard: ['Harvard Square, MA', -71.119, 42.3735, 13, 'Look for a red center and just a few hints of pink.'],
@@ -31,6 +34,9 @@ export const styles = {
   fade: ['Fade low scores', 'Zero disappears. Blue fades in gradually. Yellow, red and pink stay unchanged.'],
   peaks: ['Hotspots only', 'Hide weak signals and bring the overlay back gradually near teal.'],
   wash: ['Blue wash', 'Low scores fade into a blue background that darkens as you zoom out. Tap for actual block scores.'],
+  tiny: ['Small gaps', 'Fill only enclosed gaps up to 4,000 m² and 120 m across. Taps still report missing samples.'],
+  blocks: ['Block interiors', 'Fill only enclosed gaps up to 8,000 m² and 165 m across. Taps still report missing samples.'],
+  broad: ['Larger blocks', 'Fill only enclosed gaps up to 15,000 m² and 235 m across. Taps still report missing samples.'],
   streets: ['Clearer streets', 'The same fade with stronger street labels and more of the underlying map showing through.'],
   base: ['Map only', 'The underlying street map without walking scores.']
 };

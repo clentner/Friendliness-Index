@@ -30,6 +30,7 @@ export class Surface {
     this.legacy = mode === 'original';
     this.document = manifestFor(['original','metro','ny','live'].includes(mode) ? mode : 'iowa');
     this.pending = new Map();
+    this.blocks = ['tiny','blocks','broad'].includes(mode);
     this.worker = new Worker(mode === 'live' ? '/tiles.js?v=11' : 'worker.js?mode='+mode);
     this.worker.onmessage = ({data}) => {
       const item = this.pending.get(data.id);
@@ -50,7 +51,7 @@ export class Surface {
         'raster-saturation':streets ? -.45 : -.8, 'raster-opacity':streets ? 1 : .82,
         'raster-contrast':streets ? .12 : 0}}
     ];
-    if (mode === 'wash' || mode === 'live') layers.push({id:'wash',type:'background',
+    if (mode === 'wash' || mode === 'live' || this.blocks) layers.push({id:'wash',type:'background',
       paint:{'background-color':'#223e5c','background-opacity':['interpolate',['linear'],['zoom'],7,.62,11,.46,13,.34]}});
     this.map = new maplibregl.Map({
       container, ...position, minZoom:1, maxZoom:18, maxTileCacheSize:40,
@@ -114,7 +115,13 @@ export class Surface {
       };
       this.pending.set(id,{resolve,reject,cleanup});
       signal?.addEventListener('abort',cancel,{once:true});
-      this.worker.postMessage({id,z,name,x:px%2048,y:py%2048,point,step});
+      const data={id,z,name,x:px%2048,y:py%2048,point,step};
+      if (this.blocks && z>9 && !point) {
+        data.worldY=py;
+        data.near=Array.from({length:9},(_,k)=>this.doc.packs[
+          [9,Math.floor(px/2048)+k%3-1,Math.floor(py/2048)+Math.floor(k/3)-1].join('/')]);
+      }
+      this.worker.postMessage(data);
     });
   }
 
