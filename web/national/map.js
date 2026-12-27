@@ -114,7 +114,7 @@ async function areaAccess({lng,lat},zoom){
 
 map.on('load',()=>{
   addSurface();
-  map.addSource('border',{type:'geojson',data:'coverage.json',
+  map.addSource('border',{type:'geojson',data:'coverage.json?v='+Object.keys(manifest.countries||{}).join('-'),
     attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · <a href="https://opendatacommons.org/licenses/odbl/">ODbL</a>'});
   map.addLayer({id:'border',type:'line',source:'border',paint:{
     'line-color':'#31584b','line-width':1,'line-dasharray':[3,3],

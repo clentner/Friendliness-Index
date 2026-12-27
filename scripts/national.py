@@ -34,11 +34,11 @@ def order():
 def project(lon,lat):
     return (lon+180)*WORLD/360, (1-np.arcsinh(np.tan(np.radians(lat)))/np.pi)*WORLD/2
 
-def extract(code, source, *, road_cache=None):
+def extract(code, source, *, road_cache=None, halo=55):
     root = DATA/code
     root.mkdir(exist_ok=True)
     marker = root/'done'
-    stamp = json.dumps([str(source), POI_HASH])
+    stamp = json.dumps([str(source), POI_HASH] + ([halo] if halo != 55 else []))
     if marker.exists():
         if marker.read_text() != stamp:
             raise ValueError("Source or POI policy changed. Use a fresh state build directory.")
@@ -55,8 +55,8 @@ def extract(code, source, *, road_cache=None):
         for i in [1,4]:
             a[:,i],a[:,i+1] = project(a[:,i],a[:,i+1])
         # Duplicate segments into every intersected z9 window plus walking halo.
-        lo = np.floor((np.minimum(a[:,1:3],a[:,4:6])-55)/2048).astype(int)
-        hi = np.floor((np.maximum(a[:,1:3],a[:,4:6])+55)/2048).astype(int)
+        lo = np.floor((np.minimum(a[:,1:3],a[:,4:6])-halo)/2048).astype(int)
+        hi = np.floor((np.maximum(a[:,1:3],a[:,4:6])+halo)/2048).astype(int)
         for i in range(1+max(hi[:,0]-lo[:,0])):
             for j in range(1+max(hi[:,1]-lo[:,1])):
                 x,y = (lo+[i,j]).T
@@ -191,6 +191,8 @@ def compute(code,path):
     places, tree = destinations(path.parent/'pois.npy')
     peaks = []
     out = np.zeros((2048,2048),'u1')
+    # Keep enough context for 800 m walks at high Mercator latitudes.
+    halo = max(55, math.ceil(880/scale))
     boundary = STATES[code][1]
     shapely.prepare(boundary)
 
@@ -200,8 +202,8 @@ def compute(code,path):
             half = side//2
             for dx in (0,half):
                 for dy in (0,half):
-                    low = corner+[dx,dy]-55
-                    high = low+half+110
+                    low = corner+[dx,dy]-halo
+                    high = low+half+2*halo
                     mask = np.ones(len(edges),bool)
                     for k in (0,1):
                         a,b = edges[:,k+1],edges[:,k+4]
@@ -210,7 +212,7 @@ def compute(code,path):
             return
         xy,pairs,length = graph(edges,scale)
         xy -= corner
-        indices = tree.query_ball_point(corner+side/2, side/2+50, p=np.inf, return_sorted=True)
+        indices = tree.query_ball_point(corner+side/2, side/2+max(50,halo-5), p=np.inf, return_sorted=True)
         nearby = places[indices]
         pd,pn = cKDTree(xy).query(nearby-corner,distance_upper_bound=35/scale)
         good = np.isfinite(pd)
@@ -359,7 +361,7 @@ def stage_states(codes,doc,*,baseline=None):
     doc['home'] = shapely.total_bounds(mainland).tolist() if mainland else doc['bbox']
     return finish_site(doc)
 
-def finish_site(doc, *, cache=None):
+def finish_site(doc, *, cache=None, archive=None):
     """Also usable on an existing national build without re-scoring states."""
     folder = SITE/'datasets'
     manifest = SITE/'manifest.json'
@@ -385,7 +387,11 @@ def finish_site(doc, *, cache=None):
     write_marker(manifest, json.dumps(doc,separators=(',',':')))
     active = set(doc['packs'].values())
     for path in folder.glob('*.bin'):
-        if path.name not in active: path.unlink()
+        if path.name not in active:
+            if archive is None:
+                path.unlink()
+            else:
+                path.replace(archive/path.name)
     for path in folder.glob('cores-*.json'):
         path.unlink()
     sizes = [f.stat().st_size for f in SITE.rglob('*') if f.is_file()]
