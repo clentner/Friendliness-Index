@@ -3,7 +3,9 @@ from functools import lru_cache
 from pathlib import Path
 import sys
 
+import shapefile
 import shapely
+from shapely.geometry import shape
 
 from scripts import national as n
 from scripts.country_size import boundaries, download as boundary_source
@@ -23,8 +25,14 @@ def source_path(code):
 def regions():
     cache = Path('build/sizing')
     cache.mkdir(exist_ok=True, parents=True)
-    return {code: (name, shape) for code,name,shape in boundaries(boundary_source(cache,'units'))
-            if code in SOURCES or code in ('VA','SM')}
+    areas = {code: (name, geom) for code,name,geom in boundaries(boundary_source(cache,'units'))
+             if code in SOURCES or code in ('VA','SM')}
+    # The generalized shoreline clips Old San Juan and Culebra. Use the
+    # same Census source as the states without changing the US rollout.
+    with shapefile.Reader('data/states.zip') as reader:
+        pr = next(r for r in reader.iterShapeRecords() if r.record.STUSPS == 'PR')
+        areas['PR'] = (pr.record.NAME, shape(pr.shape.__geo_interface__))
+    return areas
 
 
 def region(code):

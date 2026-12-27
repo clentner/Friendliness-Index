@@ -13,7 +13,8 @@ SOURCES = dict(CY='cyprus', AD='andorra', MC='monaco', LI='liechtenstein',
                CH='switzerland', BE='belgium', AT='austria', NL='netherlands',
                ES='spain', IC='africa/canary-islands', IT='italy',
                GB='united-kingdom', JP='asia/japan', DE='germany',
-               FR='france', CA='north-america/canada')
+               FR='france', CA='north-america/canada',
+               PR='north-america/us/puerto-rico')
 
 
 def download(code):

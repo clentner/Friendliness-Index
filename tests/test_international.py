@@ -14,9 +14,19 @@ class Countries(unittest.TestCase):
         from scripts.country_score import GROUPS, UNITS
         from scripts.country_sources import SOURCES
         from scripts.international import CENTERS
-        self.assertEqual(set(CENTERS),set(TARGET)|{'TR'})
+        self.assertEqual(set(CENTERS),set(TARGET)|{'TR','PR'})
         self.assertCountEqual([c for k in GROUPS for c in UNITS.get(k,(k,))],CENTERS.keys())
         self.assertCountEqual([c for v in GROUPS.values() for c in v],SOURCES.keys())
+
+    def test_puerto_rico_shoreline(self):
+        import shapely
+        from scripts import country_score
+        from scripts.international import CENTERS
+        # The Census geometry must stand on its own without a global download.
+        with patch.object(country_score,'boundary_source'), patch.object(country_score,'boundaries',return_value=[]):
+            pr = country_score.regions.__wrapped__()['PR'][1]
+        for lon,lat in CENTERS['PR']:
+            self.assertTrue(shapely.contains_xy(pr,lon,lat), (lon,lat))
 
     def test_shared_pack_retains_prior_values_and_peak(self):
         from scripts import international as app

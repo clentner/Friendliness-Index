@@ -1,13 +1,27 @@
 # International release
 
-The release pipeline adds countries to the verified US site in a separate
-build directory. The US default camera and URL format stay the same. Country
+The release pipeline adds countries and territories to the verified US site in a separate
+build directory. The US default camera and URL format stay the same. Area
 codes go under `countries` in the manifest, independently of `states` (CA can
-mean both California and Canada). A country record contains its name, bounds,
+mean both California and Canada). An area record contains its name, bounds,
 and the Geofabrik snapshot date. A record in the local release ledger means
 the production manifest and live browser tests passed.
 
-## Verified release of December 27, 2026
+## Puerto Rico
+
+Puerto Rico follows the initial 22 additions. It uses the same December 24
+Geofabrik snapshot and scoring policy, with a dedicated US Puerto Rico extract
+and the Census cartographic boundary from data/states.zip. The finer shoreline
+keeps streets in Old San Juan and Culebra. The PR entry in the manifest's
+`countries` collection leaves the state release ledger and Home view unchanged.
+
+Street and overview checks cover [Old San Juan](https://maps.chrislentner.com/#14/18.4655/-66.116),
+[Ponce](https://maps.chrislentner.com/#13/18.011/-66.614),
+[Mayagüez](https://maps.chrislentner.com/#13/18.20/-67.14),
+[Vieques](https://maps.chrislentner.com/#13/18.148/-65.443) and
+[Culebra](https://maps.chrislentner.com/#13/18.302/-65.302).
+
+## Initial release of December 27, 2026
 
 [Production map](https://maps.chrislentner.com/) · [Release snapshot](https://19dd9cb0.friendliness-index.pages.dev/)
 
